@@ -2,81 +2,73 @@
 title: "02_clean"
 format: html
 ---
+```{r}
+#| label: setup
+#| message: false
+#| warning: false
+
+library("tidyverse")
+```
+
 
 ```{r}
-library(readr)
-library(dplyr)
-library(tibble)
-library(tidyr)
+#| label: Clean and join
 
-# Load raw data
-clinical_data <- read_tsv("../data/01_dat_load_clinical.tsv")
-rppa_data <- read_tsv("../data/01_dat_load_rppa.tsv")
+# Load raw data from ../data/
+clinical_raw <- read_tsv("../data/01_dat_load_clinical.tsv", show_col_types = FALSE)
+
+Sys.setenv(VROOM_CONNECTION_SIZE = 1e7)
+rppa_raw <- read_tsv("../data/01_dat_load_rppa.tsv.gz", show_col_types = FALSE)
 
 # Filter clinical data
-clinical_data <- clinical_data %>% 
-filter(substr(sample, 14, 15) == "01") %>%
-  select(-2)
-
-# Transpose RPPA 
-protein_names <- rppa_data[[1]]
-rppa_matrix <- t(rppa_data[, -1])
-colnames(rppa_matrix) <- protein_names
-
-# Convert to data frame and turn row names into a proper column safely
-rppa_t <- as.data.frame(rppa_matrix) %>%
-  rownames_to_column(var = "sample")
-
-# Filter RPPA data for primary tumors
-rppa_t <- rppa_t %>%
-  filter(substr(sample, 14, 15) == "01")
-
-# Extract patient barcodes
-clinical_data$sample <- substr(clinical_data$sample, 1, 12)
-
-rppa_t$sample <- substr(rppa_t$sample, 1, 12)
-
-rppa_t <- rppa_t %>%
+# Filtering for primary tumors (-01) and shortening to a 12 character patient-ID
+clinical_clean <- clinical_raw |>
+  filter(str_sub(sample, 14, 15) == "01") |>
+  mutate(sample = str_sub(sample, 1, 12)) |>
   distinct(sample, .keep_all = TRUE)
 
-# Inner join
-common_patients <- intersect(clinical_data$sample, rppa_t$sample)
 
-clinical_filtered <- clinical_data %>%
-  filter(sample %in% common_patients)
+# Save the name of the first column (the one that has the proteinnames)
+first_col <- names(rppa_raw)[1]
 
-rppa_filtered <- rppa_t %>%
-  filter(sample %in% common_patients)
+# Transpose and clean RPPA (using Tidyverse pivoting)
+rppa_clean <- rppa_raw |>
+  pivot_longer(
+    cols = -1,
+    names_to = "sample",
+    values_to = "expression"
+  ) |>
+  filter(str_sub(sample, 14, 15) == "01") |>
+  mutate(sample = str_sub(sample, 1, 12)) |>
+  distinct(sample, .data[[first_col]], .keep_all = TRUE) |>
+  pivot_wider(
+    names_from = all_of(first_col),
+    values_from = expression
+  )
 
-merged_data <- inner_join(clinical_filtered, rppa_filtered, by = "sample")
-
-# Separate clinical metadata from RPPA protein features 
-clinical_cols <- names(clinical_filtered)
-protein_cols <- setdiff(names(merged_data), clinical_cols)
-
-# Drop sparse RPPA proteins (> 10% missing values) 
-max_na_prop <- 0.10
-na_rates <- colMeans(is.na(merged_data[protein_cols]))
-
-kept_proteins <- protein_cols[na_rates <= max_na_prop]
-dropped_proteins <- setdiff(protein_cols, kept_proteins)
+# Filter proteins with >10% missing values (NA)
+protein_cols <- setdiff(names(rppa_clean), "sample")
+na_rates <- colMeans(is.na(rppa_clean[protein_cols]))
+kept_proteins <- protein_cols[na_rates <= 0.10]
 
 cat(
   "Kept", length(kept_proteins), "proteins |",
-  "Dropped", length(dropped_proteins), "sparse proteins\n"
+  "Dropped", length(protein_cols) - length(kept_proteins), "sparse proteins\n"
 )
 
-# Filter patients to complete profiles across kept proteins
-# Checks only protein columns so sparse clinical fields do not drop rows.
-merged_complete_prot <- merged_data %>%
-  select(all_of(clinical_cols), all_of(kept_proteins)) %>%
-  filter(if_all(all_of(kept_proteins), ~ !is.na(.x)))
+# Inner join and filtering to complete protein profiles
+merged_clean <- inner_join(
+  clinical_clean,
+  select(rppa_clean, sample, all_of(kept_proteins)),
+  by = "sample"
+) |>
+  filter(if_all(all_of(kept_proteins), ~!is.na(.x)))
 
 cat(
-  "Retained", nrow(merged_complete_prot), "of", nrow(merged_data),
-  "primary tumor patients with zero NAs across", length(kept_proteins), "proteins\n"
+  "Retained", nrow(merged_clean), "primary tumor patients with zero NAs across", length(kept_proteins), "proteins\n"
 )
 
+
 # Save cleaned data
-write_tsv(merged_complete_prot, "../data/02_dat_clean.tsv")
+write_tsv(merged_clean, "../data/02_dat_clean.tsv")
 ```

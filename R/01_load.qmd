@@ -1,40 +1,54 @@
 ---
-title: "LOAD"
+title: "01_load"
 format: html
 ---
 
 ```{r}
+#| label: setup
 #| message: false
 #| warning: false
 
-library(readr)
-library(dplyr)
+library("tidyverse")
 
-# Create the _raw, and data folder if they don't exist
-dir.create("../_raw", showWarnings = FALSE)
-dir.create("../data", showWarnings = FALSE)
+# Define folder paths
+raw_dir <- "../_raw"
+data_dir <- "../data"
+
+if (!dir.exists(raw_dir)) {
+  dir.create(raw_dir, recursive = TRUE)
+}
+
+if (!dir.exists(data_dir)) {
+  dir.create(data_dir, recursive = TRUE)
+}
 
 # Define URLs and file paths
 url_clinical <- "https://tcga-pancan-atlas-hub.s3.us-east-1.amazonaws.com/download/Survival_SupplementalTable_S1_20171025_xena_sp"
 url_rppa <- "https://tcga-pancan-atlas-hub.s3.us-east-1.amazonaws.com/download/TCGA-RPPA-pancan-clean.xena.gz"
 
-path_clinical <- "../_raw/clinical_data.tsv.gz"
-path_rppa <- "../_raw/rppa_data.xena"
+path_raw_clinical <- "../_raw/clinical_data.tsv.gz"
+path_raw_rppa <- "../_raw/rppa_data.xena"
+
+path_load_clinical <- "../data/01_dat_load_clinical.tsv"
+path_load_rppa <- "../data/01_dat_load_rppa.tsv.gz"
 
 # Download if not already cached locally
-if (!file.exists(path_clinical)) {
-  download.file(url_clinical, destfile = path_clinical, mode = "wb")
+if (!file.exists(path_raw_clinical)) {
+  download.file(url_clinical, destfile = path_raw_clinical, mode = "wb")
 }
 
-if (!file.exists(path_rppa)) {
-  download.file(url_rppa, destfile = path_rppa, mode = "wb")
+if (!file.exists(path_raw_rppa)) {
+  download.file(url_rppa, destfile = path_raw_rppa, mode = "wb")
 }
+
+# Expanding buffer for wide RPPA file
+Sys.setenv(VROOM_CONNECTION_SIZE = 1e7)
 
 # Load the raw files into R
-clinical_data <- read_tsv(path_clinical)
-rppa_data <- read_tsv(path_rppa)
+clinical_data <- read_tsv(path_raw_clinical, show_col_types = FALSE)
+rppa_data <- read_tsv(path_raw_rppa, show_col_types = FALSE)
 
 # Save the initial loaded data into 'data' folder for the next step
-write_tsv(clinical_data, "../data/01_dat_load_clinical.tsv")
-write_tsv(rppa_data, "../data/01_dat_load_rppa.tsv")
+write_tsv(clinical_data, path_load_clinical)
+write_tsv(rppa_data, path_load_rppa)
 ```
