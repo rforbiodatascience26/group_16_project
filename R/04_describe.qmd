@@ -11,7 +11,6 @@ Here we will be doing explorative data analysis on our master database (`03_dat_
 2.  Survival characteristics: Distrubution of overall survival duration (`OS_years`) stratified by survival status (Living vs. Deceased)
 3.  Proteomic variations: Comparison if the standardized protein expression levels (the z-scores) across survival groups and tumor types.
 
-
 ```{r}
 #| label: Setup
 #| message: false
@@ -62,8 +61,6 @@ dat_aug |>
     y = "Amount of primary tumorpatients"
   ) +
   theme_bw()
-
-
 ```
 
 ```{r}
@@ -139,4 +136,237 @@ dat_aug |>
 
 ```
 
+### Gender and survirval
 
+```{r}
+#Initial Idea:
+#See if there is any connection between gender and surviral
+cohort_summary |>
+  ggplot(
+    aes(
+      x = pct_female,
+      y = pct_deceased
+    )) +
+  geom_point() +
+  geom_smooth(method = "lm")
+  
+```
+
+```{r}
+model <- lm(pct_deceased ~ pct_female, data = cohort_summary)
+summary(model)
+```
+
+```{r}
+#Is there are a difference between gender and survirval time between cancer_type
+dat_aug |>
+  ggplot(
+    aes(
+      x = cancer_type,
+      y = OS_years,
+      fill = gender
+    )
+  ) +
+  geom_boxplot()
+```
+
+```{r}
+#next goal: filter on only significance p-values
+p_values <- dat_aug |>
+  drop_na(OS_years, gender) |>
+  group_by(cancer_type) |>
+  filter(n_distinct(gender) == 2) |>
+  summarise(
+    p_value = wilcox.test(
+      OS_years ~ gender,
+      data = pick(OS_years, gender),
+      exact = FALSE
+    )$p.value
+  ) |>
+  arrange(p_value) |>
+  mutate(
+  p_adjusted = p.adjust(p_value, method = "BH")
+  ) 
+  
+significant <- p_values |>
+  filter(p_value < 0.05)
+
+#plot significant cancertype, of survirval years and gender
+dat_aug |>
+  filter(cancer_type %in% significant$cancer_type) |>
+  ggplot(
+    aes(
+      x = cancer_type,
+      y = OS_years,
+      fill = gender
+    )
+  ) +
+  geom_boxplot()
+
+```
+
+### Age at diagnosis and survival
+
+```{r}
+# See if there's a correlation between OS_years and age_at_initial_pathologic_diagnosis between cancer types
+
+dat_aug |>
+  ggplot(
+    aes(
+      x = age_at_initial_pathologic_diagnosis,
+      y = OS_years,
+      colour = OS_status
+    )
+  ) +
+  geom_point() + 
+  geom_smooth(method = 'lm') +
+  facet_wrap(~ cancer_type)
+
+```
+
+```{r}
+#next goal: filter on only significance p-values
+p_values <- dat_aug |>
+  drop_na(OS_years, age_at_initial_pathologic_diagnosis) |>
+  group_by(cancer_type) |>
+  summarise(
+    p_value = cor.test(
+      x = OS_years,
+      y = age_at_initial_pathologic_diagnosis,
+      method = "spearman",
+      exact = FALSE
+    )$p.value,
+    correlation = cor(
+    x = OS_years,
+    y = age_at_initial_pathologic_diagnosis,
+    method = "spearman"
+)
+  ) |>
+  arrange(p_value) |>
+  mutate(
+  p_adjusted = p.adjust(p_value, method = "BH")
+  )
+
+significant <- p_values |>
+  filter(p_adjusted < 0.05)
+
+dat_aug |>
+  filter(cancer_type %in% significant$cancer_type) |>
+  ggplot(
+    aes(
+      x = age_at_initial_pathologic_diagnosis,
+      y = OS_years,
+     # fill = OS_status,
+      colour = OS_status
+    )
+  ) +
+  geom_point() + 
+  geom_smooth(method = 'lm') +
+  facet_wrap(~ cancer_type)
+
+```
+
+### Race and Survirval
+
+```{r}
+dat_aug |>
+  count(race)
+```
+
+```{r}
+dat_aug |>
+  count(cancer_type, race)
+```
+
+```{r}
+#| fig-height: 20
+#| fig-width: 8
+
+#filter on only significance p-values
+p_values <- dat_aug |>
+  drop_na(OS_years, race) |>
+  group_by(cancer_type) |>
+  filter(n_distinct(race) >= 2) |>
+  summarise(
+    p_value = kruskal.test(
+      OS_years ~ race,
+      data = pick(OS_years, race),
+    )$p.value
+  ) |>
+  arrange(p_value) |>
+  mutate(
+  p_adjusted = p.adjust(p_value, method = "BH")
+  ) 
+  
+significant <- p_values |>
+  filter(p_value < 0.05)
+
+#plot significant cancertype, of survirval years and race
+dat_aug |>
+  filter(cancer_type %in% significant$cancer_type) |>
+  ggplot(
+    aes(
+      x = race,
+      y = OS_years,
+      fill = race
+    )
+  ) +
+  geom_boxplot() +
+  facet_wrap(~ cancer_type, ncol = 1) +
+  coord_flip() +
+  theme_minimal() +
+  theme(legend.position = "none")
+
+```
+
+### Stage of tumor and survival
+
+```{r}
+dat_aug |>
+  count(ajcc_pathologic_tumor_stage)
+```
+
+```{r}
+dat_aug |>
+  count(cancer_type, ajcc_pathologic_tumor_stage)
+```
+
+```{r}
+#| fig-height: 20
+#| fig-width: 8
+
+#filter on only significance p-values
+p_values <- dat_aug |>
+  drop_na(OS_years, ajcc_pathologic_tumor_stage) |>
+  group_by(cancer_type) |>
+  filter(n_distinct(ajcc_pathologic_tumor_stage) >= 2) |>
+  summarise(
+    p_value = kruskal.test(
+      OS_years ~ ajcc_pathologic_tumor_stage,
+      data = pick(OS_years, ajcc_pathologic_tumor_stage),
+    )$p.value
+  ) |>
+  arrange(p_value) |>
+  mutate(
+  p_adjusted = p.adjust(p_value, method = "BH")
+  ) 
+  
+significant <- p_values |>
+  filter(p_value < 0.05)
+
+#plot significant cancertype, of survirval years and race
+dat_aug |>
+  filter(cancer_type %in% significant$cancer_type) |>
+  ggplot(
+    aes(
+      x = ajcc_pathologic_tumor_stage,
+      y = OS_years,
+      fill = ajcc_pathologic_tumor_stage
+    )
+  ) +
+  geom_boxplot() +
+  facet_wrap(~ cancer_type, ncol = 1) +
+  coord_flip() +
+  theme_minimal() +
+  theme(legend.position = "none")
+```
