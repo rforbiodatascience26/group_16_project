@@ -3,14 +3,23 @@ title: "01_load"
 format: html
 ---
 
+## Objective
+
+Here we download the raw TCGA Pan-Cancer Atlas and proteomic (RPPA) datasets and save them. The raw data is downloaded into `_raw/` (ignored by Git) and the loaded output is read into R and saved as uncleaned intermediate files into `data/`
+
 ```{r}
 #| label: setup
 #| message: false
 #| warning: false
 
 library("tidyverse")
+library("curl")
+```
 
-# Define folder paths
+```{r}
+#| label: download-raw-data
+
+# Define relative folder paths
 raw_dir <- "../_raw"
 data_dir <- "../data"
 
@@ -23,28 +32,40 @@ if (!dir.exists(data_dir)) {
 }
 
 # Define URLs and file paths
-url_clinical <- "https://tcga-pancan-atlas-hub.s3.us-east-1.amazonaws.com/download/Survival_SupplementalTable_S1_20171025_xena_sp"
-url_rppa <- "https://tcga-pancan-atlas-hub.s3.us-east-1.amazonaws.com/download/TCGA-RPPA-pancan-clean.xena.gz"
+url_clinical <- "https://pancanatlas.xenahubs.net/download/Survival_SupplementalTable_S1_20171025_xena_sp"
+url_rppa <- "https://pancanatlas.xenahubs.net/download/TCGA-RPPA-pancan-clean.xena.gz"
 
-path_raw_clinical <- "../_raw/clinical_data.tsv.gz"
-path_raw_rppa <- "../_raw/rppa_data.xena"
+path_raw_clinical <- "../_raw/clinical_data.tsv"
+path_raw_rppa <- "../_raw/rppa_data.tsv.gz"
 
+# Intermediate outputs saved to data/
 path_load_clinical <- "../data/01_dat_load_clinical.tsv"
 path_load_rppa <- "../data/01_dat_load_rppa.tsv.gz"
 
 # Download if not already cached locally
 if (!file.exists(path_raw_clinical)) {
-  download.file(url_clinical, destfile = path_raw_clinical, mode = "wb")
+  curl::curl_download(
+    url = url_clinical,
+    destfile = path_raw_clinical
+  )
 }
 
 if (!file.exists(path_raw_rppa)) {
-  download.file(url_rppa, destfile = path_raw_rppa, mode = "wb")
+  curl::curl_download(
+    url = url_rppa,
+    destfile = path_raw_rppa
+  )
 }
+
+```
+
+```{r}
+#| label: load and save data
 
 # Expanding buffer for wide RPPA file
 Sys.setenv(VROOM_CONNECTION_SIZE = 1e7)
 
-# Load the raw files into R
+# Load the raw datasest into R
 clinical_data <- read_tsv(path_raw_clinical, show_col_types = FALSE)
 rppa_data <- read_tsv(path_raw_rppa, show_col_types = FALSE)
 
@@ -52,3 +73,4 @@ rppa_data <- read_tsv(path_raw_rppa, show_col_types = FALSE)
 write_tsv(clinical_data, path_load_clinical)
 write_tsv(rppa_data, path_load_rppa)
 ```
+

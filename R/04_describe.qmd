@@ -1,0 +1,142 @@
+---
+title: "04_describe"
+format: html
+---
+
+## Objective
+
+Here we will be doing explorative data analysis on our master database (`03_dat_aug.tsv`) Too look deeper at "How protein expression is linked to cancer survival?" we are looking more closely at:
+
+1.  Cohort demographics: PAtient counts, age distrubution, and survival outcomes across cancer types
+2.  Survival characteristics: Distrubution of overall survival duration (`OS_years`) stratified by survival status (Living vs. Deceased)
+3.  Proteomic variations: Comparison if the standardized protein expression levels (the z-scores) across survival groups and tumor types.
+
+
+```{r}
+#| label: Setup
+#| message: false
+#| warning: false
+
+library("tidyverse")
+```
+
+```{r}
+#| label: load-augmented-data
+# Load the master dataset from step 03
+dat_aug <- read_tsv("../data/03_dat_aug.tsv", show_col_types = FALSE)
+
+```
+
+```{r}
+#| label: Summary-table-demographics
+# Sumerise cohort caracteristics by cancer type
+# By calculating demographic stats for each cancer type
+cohort_summary <- dat_aug |>
+  group_by(cancer_type) |>
+  summarise(
+    n_patients = n(),
+    mean_age = mean(age_at_initial_pathologic_diagnosis, na.rm = TRUE),
+    pct_female = mean(gender == "FEMALE", na.rm = TRUE) * 100,
+    pct_deceased = mean(OS_status == "Deceased", na.rm = TRUE) * 100,
+    median_OS_yrs = median(OS_years, na.rm = TRUE)
+  ) |>
+  arrange(desc(n_patients))
+
+# Display demograpic summary table
+cohort_summary
+```
+
+```{r}
+#| label: plot-cohort-samplesize
+#| fig-width: 8
+#| fig-height: 5
+dat_aug |>
+  count(cancer_type) |>
+  ggplot(aes(x = fct_reorder(cancer_type, n), y = n, fill = cancer_type)) +
+  geom_col(show.legend = FALSE) +
+  coord_flip() +
+  labs(
+    title = "Patientcount ordered by cancer type",
+    subtitle = "TCGA Pan-cancer atlas RPPA proteomic datase",
+    x = "Cancer type",
+    y = "Amount of primary tumorpatients"
+  ) +
+  theme_bw()
+
+
+```
+
+```{r}
+#| label: plot-survival-by-cancer
+#| fig-width: 9
+#| fig-height: 6
+
+dat_aug |>
+  ggplot(aes(
+    x = fct_reorder(cancer_type, OS_years, .fun = median),
+    y = OS_years,
+    fill = OS_status
+  )) +
+  geom_boxplot(alpha = 0.7, outlier.size = 0.8) +
+  scale_fill_manual(values = c("Deceased" = "#D55E00",
+                               "Living" = "#0072B2")) +
+  labs(
+    title = "Survival for cancertypes",
+    subtitle = "Seperated by survival status (Deceased vs. Living)",
+    x = "Cancer type",
+    y = "Overall survival (years)",
+    fill = "Status"
+  ) +
+  theme_bw() +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1))
+
+```
+
+To evaluate the relationship between protein expression and survival, we identify the 6 proteins that exhibit the greatest difference in mean z-score between deceased and living patients and visualice their expression profiles.
+
+```{r}
+#| label: plot-protein-expression-vs-survival
+#| fig-width: 9
+#| fig-height: 6
+
+#Identify the top 6 proteins with the biggest difference between Deceased and Living
+target_zscores <- dat_aug |>
+  group_by(OS_status) |>
+  summarise(across(ends_with("_zscore"), ~ mean(.x, na.rm = TRUE))) |>
+  pivot_longer(
+    cols = ends_with("_zscore"),
+    names_to = "protein",
+    values_to = "mean_z"
+  ) |>
+  pivot_wider(names_from = OS_status, values_from = mean_z) |>
+  mutate(abs_diff = abs(Deceased - Living)) |>
+  slice_max(order_by = abs_diff, n = 6) |>
+  pull(protein)
+
+#Pivot to a long format and plot a boxplot
+dat_aug |>
+  select(patient, cancer_type, OS_status, any_of(target_zscores)) |>
+  pivot_longer(
+    cols = any_of(target_zscores),
+    names_to = "protein",
+    values_to = "z_score"
+  ) |>
+  mutate(protein = str_remove(protein, "_zscore")) |>
+  ggplot(aes(x = OS_status, y = z_score, fill = OS_status)) +
+  geom_boxplot(alpha = 0.7, outlier.alpha = 0.5) +
+  facet_wrap(~ protein, scales = "free_y") +
+  scale_fill_manual(values = c("Deceased" = "#D55E00",
+                               "Living" = "#0072B2")) +
+  labs(
+    title = "Top candidate protein expression (z-score) vs. survival status",
+    subtitle = "The 6 proteins with the largest difference in z-score between survival groups",
+    x = "Survival status",
+    y = "Cancer stratified z-score",
+    fill = "Status"
+  ) +
+  theme_bw() +
+  theme(legend.position = "bottom")
+
+```
+
+

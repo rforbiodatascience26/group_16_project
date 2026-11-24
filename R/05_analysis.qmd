@@ -1,0 +1,212 @@
+---
+title: "05_analysis"
+format: html
+---
+
+## Objective
+Here we perform statistical modeling on our master database, 
+`../data/03_dat_aug.tsv`.
+
+To futher investigate "How is protein expression linked to survival across cancer types?"
+We use three statistical methods:
+1. Unsupervised PCA (Principal Component Analysis): Evaluating whether overall proteomic profiles cluster according to survival status (`OS_status`) or cancer type (`cancer_type`).
+2. Proteome-wide Logistic Regression (Purrr + Broom): Modeling the association between all 217 proteins and survival, with correction for multiple testing (Benjamini-Hochberg FDR).
+3. Visualization of Model Results: Creating Volcano Plots and Forest Plots to highlight the most significant candidate proteins.
+
+
+```{r}
+#| label: setup
+#| message: false
+#| warning: false
+
+library("tidyverse")
+library("broom")
+```
+
+```{r}
+#| label: load-augmented-data
+# Load the master dataset from step 03
+dat_aug <- read_tsv("../data/03_dat_aug.tsv", show_col_types = FALSE)
+```
+
+```{r}
+#| label: pca
+
+#Choosing all z-score protein columns
+pca_prep <- dat_aug |>
+  select(ends_with("_zscore"))
+
+#Do principal component analysis
+pca_fit <- prcomp(pca_prep, center = TRUE, scale. = FALSE)
+
+```
+
+```{r}
+#| label: plot_pca-variance
+#| fig-width: 8
+#| fig-height: 4.5
+
+# Extract the variance explained by PC with broom
+pca_var <- broom::tidy(pca_fit, matrix = "eigenvalues")
+
+#See plot for the first 10 components
+pca_var |>
+  filter(PC <= 10) |>
+  ggplot(aes(x = as_factor(PC), y = percent * 100)) +
+  geom_col(fill = "#2B5C8F", alpha = 0.85) +
+  labs(
+    title = "Forklaret variance pr. hovedomponent (PCA)",
+    subtitle = "The first 10 PC for cancer stratified proteindata",
+    x = "Hovedkomponent",
+    y = "Explained variance %"
+  ) +
+  theme_bw()
+
+```
+
+
+```{r}
+#| label: plot-pca-scores
+#| fig-width: 9
+#| fig-height: 5
+
+#Add PCA-scores to the dataset
+pca_scores <- broom::augment(pca_fit, data = dat_aug)
+
+# Scatterplot of PC1 against PC2 stratified by survival status
+pca_scores |>
+  ggplot(aes(x = .fittedPC1, y = .fittedPC2, color = OS_status)) +
+  geom_point(alpha = 0.4, size = 1.2) +
+  scale_color_manual(values = c("Deceased" = "#D55E00",
+                               "Living" = "#0072B2")) +
+  labs(
+    title = "PCA score plot: PC1 against PC2 stratified on survivalstatus",
+    subtitle = "Global proteomic variation in the TCGA cohort",
+    x = "PC1",
+    y = "PC2",
+    color = "status"
+  ) +
+  theme_bw()
+```
+
+
+
+```{r}
+#| label: nested-logistic-models
+
+#Restructure data to long format and create binary outcome
+dat_long <- dat_aug |> 
+  select(patient, cancer_type, OS_status, ends_with("_zscore")) |> 
+  pivot_longer(
+    cols = ends_with("_zscore"),
+    names_to = "protein",
+    values_to = "z_score"
+  ) |> 
+  mutate(
+    protein = str_remove(protein, "_zscore"),
+    OS_binary = if_else(OS_status == "Deceased", 1, 0)
+  )
+
+# Group by protein and nest data
+dat_nested <- dat_long |> 
+  group_by(protein) |> 
+  nest()
+
+# Fit logistic regression per protein
+dat_models <- dat_nested |> 
+  mutate(
+    model = map(
+      data, 
+      ~ glm(OS_binary ~ z_score, family = binomial, data = .x)
+    ),
+    model_tidy = map(
+      model, 
+      ~ tidy(.x, exponentiate = TRUE, conf.int = TRUE)
+    )
+  )
+
+#Fit models, filter for slope term, and correct for multiple testing
+model_results <- dat_models |> 
+  unnest(model_tidy) |> 
+  filter(term == "z_score") |> 
+  ungroup() |> 
+  mutate(
+    q_value = p.adjust(p.value, method = "BH"),
+    is_significant = if_else(q_value < 0.05, 
+                             "Significant", 
+                             "Not significant"),
+    is_significant = as_factor(is_significant)
+  ) |> 
+  select(
+    protein, estimate, std.error, statistic, p.value, q_value, 
+    conf.low, conf.high, is_significant
+  ) |> 
+  arrange(q_value)
+```
+
+```{r}
+#| label: top10-proteins
+
+top_protein_table <- model_results |>
+  slice_head(n = 10)
+top_protein_table
+```
+
+```{r}
+#| label: volcano-plot
+#| fig-width: 9
+#| fig-height: 6
+
+model_results |>
+  mutate(log_or = log(estimate)) |>
+  ggplot(aes(x = log_or, y = -log10(p.value), color = is_significant)) +
+  geom_point(alpha = 0.7, size = 1.8) +
+  geom_hline(yintercept = -log10(0.05),
+             linetype = "dashed",
+             color = "gray40") +
+  scale_color_manual(values = c("Significant" = "#D55E00",
+                                "Not-significant" = "gray70")) +
+  labs(
+    title = "Volcano Plot: Proteome-wide Survival Associations",
+    subtitle = "Logistic regression of 217 protein Z-scores against mortality",
+    x = "Log(Odds Ratio) per Z-score increase",
+    y = "-Log10 (p-value)",
+    color = "FDR Status (q < 0.05)"
+  ) +
+  theme_bw() +
+  theme(legend.position = "bottom")
+```
+
+```{r}
+#| label: forest-plot
+#| fig-width: 8
+#| fig-height: 5.5
+
+model_results |>
+  slice_head(n = 10) |>
+  ggplot(aes(
+    x = estimate,
+    y = fct_reorder(protein, estimate),
+    xmin = conf.low,
+    xmax = conf.high
+  )) +
+  geom_vline(xintercept = 1, linetype = "dashed", color = "gray40") +
+  geom_errorbar(height = 0.2, color = "#2B5C8F") +
+  geom_point(size = 2.5, color = "#2B5C8F") +
+  labs(
+    title = "Forest Plot: Top 10 Survival-Associated Proteins",
+    subtitle = "Odds Ratios (OR) and 95% confidence intervals per Z-score unit",
+    x = "Odds Ratio (OR for deceased status)",
+    y = "Protein"
+  ) +
+  theme_bw()
+
+```
+
+```{r}
+#| label: save-analysis-results
+
+write_tsv(model_results, "../data/05_dat_analysis_results.tsv")
+```
+
+

@@ -2,6 +2,20 @@
 title: "02_clean"
 format: html
 ---
+## Objectives
+Here we clean and merge the raw clinical and RPPA datasest
+
+Tumor sample filtering: Retain only primary solid tumor sampels (viral code -01)
+
+Barcode trimming: Shortening the 15-character TCGA sample barcodes down to the 12-character `patient`IDs
+
+Clinical feature selection: Retain clinical demographic and survival variabels
+
+RPPA Matrix transposition: Pivot wide proteomic columns into patient rows and drop sparse proteins (defined as >10% missing values)
+
+Inner join: Merge clinical and proteomic features on `patient`and filter for complete protein profiles
+
+
 ```{r}
 #| label: setup
 #| message: false
@@ -10,9 +24,8 @@ format: html
 library("tidyverse")
 ```
 
-
 ```{r}
-#| label: Clean and join
+#| label: Clean-and-join
 
 # Load raw data from ../data/
 clinical_raw <- read_tsv("../data/01_dat_load_clinical.tsv", show_col_types = FALSE)
@@ -21,11 +34,15 @@ Sys.setenv(VROOM_CONNECTION_SIZE = 1e7)
 rppa_raw <- read_tsv("../data/01_dat_load_rppa.tsv.gz", show_col_types = FALSE)
 
 # Filter clinical data
-# Filtering for primary tumors (-01) and shortening to a 12 character patient-ID
+# Filtering for primary tumors (-01), shortening barcode to a 12 character patient-ID, and select key columns
 clinical_clean <- clinical_raw |>
   filter(str_sub(sample, 14, 15) == "01") |>
-  mutate(sample = str_sub(sample, 1, 12)) |>
-  distinct(sample, .keep_all = TRUE)
+  mutate(patient = str_sub(sample, 1, 12)) |>
+  rename(cancer_type = `cancer type abbreviation`) |>
+  select(
+    patient, cancer_type, age_at_initial_pathologic_diagnosis, gender, race, ajcc_pathologic_tumor_stage, vital_status, OS, OS.time
+  ) |>
+  distinct(patient, .keep_all = TRUE)
 
 
 # Save the name of the first column (the one that has the proteinnames)
@@ -39,15 +56,17 @@ rppa_clean <- rppa_raw |>
     values_to = "expression"
   ) |>
   filter(str_sub(sample, 14, 15) == "01") |>
-  mutate(sample = str_sub(sample, 1, 12)) |>
-  distinct(sample, .data[[first_col]], .keep_all = TRUE) |>
+  mutate(patient = str_sub(sample, 1, 12)) |>
+  distinct(patient, .data[[first_col]], .keep_all = TRUE) |>
   pivot_wider(
     names_from = all_of(first_col),
     values_from = expression
   )
 
+# Remove X prefix from protein headers
+protein_cols <- setdiff(names(rppa_clean), "patient")
+
 # Filter proteins with >10% missing values (NA)
-protein_cols <- setdiff(names(rppa_clean), "sample")
 na_rates <- colMeans(is.na(rppa_clean[protein_cols]))
 kept_proteins <- protein_cols[na_rates <= 0.10]
 
@@ -56,11 +75,11 @@ cat(
   "Dropped", length(protein_cols) - length(kept_proteins), "sparse proteins\n"
 )
 
-# Inner join and filtering to complete protein profiles
+# Inner join on patient ID and filtering to complete protein profiles
 merged_clean <- inner_join(
   clinical_clean,
-  select(rppa_clean, sample, all_of(kept_proteins)),
-  by = "sample"
+  select(rppa_clean, patient, all_of(kept_proteins)),
+  by = "patient"
 ) |>
   filter(if_all(all_of(kept_proteins), ~!is.na(.x)))
 
@@ -68,7 +87,8 @@ cat(
   "Retained", nrow(merged_clean), "primary tumor patients with zero NAs across", length(kept_proteins), "proteins\n"
 )
 
-
 # Save cleaned data
 write_tsv(merged_clean, "../data/02_dat_clean.tsv")
 ```
+
+

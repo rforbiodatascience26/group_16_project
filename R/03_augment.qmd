@@ -1,0 +1,86 @@
+---
+title: "03_augment"
+format: html
+---
+
+## Objective
+
+Here we transform our clean dataset (`02_dat_clean.tsv`) into a master analytical dataset (\`03_dat_aug.tsv)
+
+To look deeper at our research question "How is protein expression linked to cancer survival across major solid tumors?" We perpare our dataset we make the following data decisions:
+
+1.  Convert `OS.time` from days to years (`OS_years = OS.time / 365`) and create `OS_status`(`Deceased`/ `Living`)
+
+2. Dividing patients into age catogories (<50, 50-64, 65+)
+
+3. Cancer-stratified Z-score: Standadizing protein expression within each cancer type so that biological baseline differences between tissue types does not distort the somparison
+
+```{r}
+#| label: setup
+#| message: false
+#| warning: false
+
+library("tidyverse")
+```
+
+```{r}
+#| label: load-clean-data
+
+# Load the clean merged dataset from step 02
+dat_clean <- read_tsv("../data/02_dat_clean.tsv", show_col_types = FALSE)
+```
+
+```{r}
+#|label: augment-data
+
+# Define clinical variabels to exclude from protein scaling
+clinical_vars <- c(
+  "sample", "patient", "cancer_type", "age_at_initial_pathologic_diagnosis", "gender", "race", "ajcc_pathologic_tumor_stage", "vital_status", "OS", "OS.time"
+)
+
+# Augment clinical data
+dat_aug <- dat_clean |>
+  filter(!is.na(OS), !is.na(OS.time)) |>
+  mutate(
+    #Convert categorical strings
+    cancer_type = as_factor(cancer_type),
+    gender = as_factor(gender),
+    OS_status = if_else(OS == 1, "Deceased", "Living") |> as_factor(),
+    
+    #Calculate overall survival in years
+    OS_years = OS.time / 365,
+    
+    #Ordered age categories
+    age_group = case_when(
+      age_at_initial_pathologic_diagnosis < 50 ~ "< 50",
+      age_at_initial_pathologic_diagnosis >= 50 &
+        age_at_initial_pathologic_diagnosis < 65 ~ "50-64",
+      age_at_initial_pathologic_diagnosis >= 65 ~ "65+",
+      TRUE ~ NA_character_
+    ),
+    age_group = fct(age_group, levels = c("< 50", "50-64", "65+"))
+  )
+
+# Standardize protein expression per cancer type
+dat_aug <- dat_aug |>
+  group_by(cancer_type) |>
+  mutate(across(
+    where(is.numeric) & !any_of(c(clinical_vars, "OS_status", "OS_years", "age_group")),
+    ~ c(scale(.x)),
+    .names = "{.col}_zscore"
+  )) |>
+  ungroup()
+
+```
+
+```{r}
+#| label: save-augmented-data
+# Reorder the key clinical columns to the left and save as a master database
+dat_final <- dat_aug |>
+  relocate(patient, cancer_type, OS, OS_status, OS.time, OS_years, age_group, gender)
+
+write_tsv(dat_final, "../data/03_dat_aug.tsv")
+```
+
+
+
