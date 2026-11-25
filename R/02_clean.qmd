@@ -57,6 +57,7 @@ rppa_clean <- rppa_raw |>
   ) |>
   filter(str_sub(sample, 14, 15) == "01") |>
   mutate(patient = str_sub(sample, 1, 12)) |>
+  select(-sample) |>
   distinct(patient, .data[[first_col]], .keep_all = TRUE) |>
   pivot_wider(
     names_from = all_of(first_col),
