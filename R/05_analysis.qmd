@@ -12,11 +12,11 @@ We use three statistical methods:
 
 1. Unsupervised PCA (Principal Component Analysis): Evaluating whether overall proteomic profiles cluster according to survival status (`OS_status`) or cancer type (`cancer_type`).
 
-Two approaches of choosing the most significant proteins:
+Two approaches of choosing the most significant proteins + Volcano Plots:
 2. Differential expression analysis with ttest: Modeling the association between all 217 proteins and survival, with correction for multiple testing (Benjamini-Hochberg FDR).
 3. Proteome-wide Logistic Regression (Purrr + Broom): Modeling the association between all 217 proteins and survival, with correction for multiple testing (Benjamini-Hochberg FDR).
 
-4. Visualization of Model Results: Creating Volcano Plots and Forest Plots to highlight the most significant candidate proteins.
+4. Visualization of intersection of proteins between the above approaches: Forest Plot to highlight the most significant candidate proteins.
 
 
 ```{r}
