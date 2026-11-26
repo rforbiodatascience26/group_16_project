@@ -1,0 +1,1058 @@
+---
+title: "00_all"
+author: "Andrei Ciobotar-Ovidiu"
+format: html
+embed-resources: true
+---
+
+# Part 1
+
+```{r}
+#| label: setup
+#| message: false
+#| warning: false
+
+library("tidyverse")
+library("curl")
+library("broom")
+```
+
+### Download raw data
+
+```{r}
+raw_dir <- "../_raw"
+data_dir <- "../data"
+
+if (!dir.exists(raw_dir)) {
+  dir.create(raw_dir, recursive = TRUE)
+}
+
+if (!dir.exists(data_dir)) {
+  dir.create(data_dir, recursive = TRUE)
+}
+
+url_clinical <- "https://pancanatlas.xenahubs.net/download/Survival_SupplementalTable_S1_20171025_xena_sp"
+url_rppa <- "https://pancanatlas.xenahubs.net/download/TCGA-RPPA-pancan-clean.xena.gz"
+
+path_raw_clinical <- "../_raw/clinical_data.tsv"
+path_raw_rppa <- "../_raw/rppa_data.tsv.gz"
+
+path_load_clinical <- "../data/01_dat_load_clinical.tsv"
+path_load_rppa <- "../data/01_dat_load_rppa.tsv"
+
+if (!file.exists(path_raw_clinical)) {
+  curl::curl_download(
+    url = url_clinical,
+    destfile = path_raw_clinical
+  )
+}
+
+if (!file.exists(path_raw_rppa)) {
+  curl::curl_download(
+    url = url_rppa,
+    destfile = path_raw_rppa
+  )
+}
+
+```
+
+### Load and save data
+
+```{r}
+#| message: false
+#| warning: false
+
+Sys.setenv(VROOM_CONNECTION_SIZE = 1e7)
+
+clinical_data <- read_tsv(path_raw_clinical, show_col_types = FALSE)
+rppa_data <- read_tsv(path_raw_rppa, show_col_types = FALSE)
+
+write_tsv(clinical_data, path_load_clinical)
+write_tsv(rppa_data, path_load_rppa)
+```
+
+# Part 2
+
+```{r}
+#| label: Clean-and-join
+
+# Load raw data from ../data/
+clinical_raw <- read_tsv("../data/01_dat_load_clinical.tsv", show_col_types = FALSE)
+
+Sys.setenv(VROOM_CONNECTION_SIZE = 1e7)
+rppa_raw <- read_tsv("../data/01_dat_load_rppa.tsv", show_col_types = FALSE)
+
+# Filter clinical data
+# Filtering for primary tumors (-01), shortening barcode to a 12 character patient-ID, and select key columns
+clinical_clean <- clinical_raw |>
+  filter(str_sub(sample, 14, 15) == "01") |>
+  mutate(patient = str_sub(sample, 1, 12)) |>
+  rename(cancer_type = `cancer type abbreviation`) |>
+  select(
+    patient, cancer_type, age_at_initial_pathologic_diagnosis, gender, race, ajcc_pathologic_tumor_stage, vital_status, OS, OS.time
+  ) |>
+  distinct(patient, .keep_all = TRUE)
+
+
+# Save the name of the first column (the one that has the proteinnames)
+first_col <- names(rppa_raw)[1]
+
+# Transpose and clean RPPA (using Tidyverse pivoting)
+rppa_clean <- rppa_raw |>
+  pivot_longer(
+    cols = -1,
+    names_to = "sample",
+    values_to = "expression"
+  ) |>
+  filter(str_sub(sample, 14, 15) == "01") |>
+  mutate(patient = str_sub(sample, 1, 12)) |>
+  select(-sample) |>
+  distinct(patient, .data[[first_col]], .keep_all = TRUE) |>
+  pivot_wider(
+    names_from = all_of(first_col),
+    values_from = expression
+  )
+
+# Remove X prefix from protein headers
+protein_cols <- setdiff(names(rppa_clean), "patient")
+
+# Filter proteins with >10% missing values (NA)
+na_rates <- colMeans(is.na(rppa_clean[protein_cols]))
+kept_proteins <- protein_cols[na_rates <= 0.10]
+
+cat(
+  "Kept", length(kept_proteins), "proteins |",
+  "Dropped", length(protein_cols) - length(kept_proteins), "sparse proteins\n"
+)
+
+# Inner join on patient ID and filtering to complete protein profiles
+merged_clean <- inner_join(
+  clinical_clean,
+  select(rppa_clean, patient, all_of(kept_proteins)),
+  by = "patient"
+) |>
+  filter(if_all(all_of(kept_proteins), ~!is.na(.x)))
+
+cat(
+  "Retained", nrow(merged_clean), "primary tumor patients with zero NAs across", length(kept_proteins), "proteins\n"
+)
+
+# Save cleaned data
+write_tsv(merged_clean, "../data/02_dat_clean.tsv")
+```
+
+# Part 3
+
+```{r}
+#| label: load-clean-data
+
+# Load the clean merged dataset from step 02
+data_dir <- "../data"
+dat_clean <- read_tsv(
+  file= str_c(data_dir, "/02_dat_clean.tsv"), show_col_types = FALSE)
+```
+
+```{r}
+# Rename clinical variables
+
+#| label: rename-clinical
+
+dat_renamed <- dat_clean |>
+  rename(
+    age = age_at_initial_pathologic_diagnosis,
+    tumor_stage = ajcc_pathologic_tumor_stage,
+    os = OS,
+    os_time = OS.time
+  )
+```
+
+
+We save the names of the protein columns before adding any new variables,
+so that later steps know exactly which columns are proteins.
+```{r}
+# Identify protein columns
+
+#| label: identify-proteins
+
+clinical_vars <- c(
+  "patient",
+  "cancer_type",
+  "age",
+  "gender",
+  "race",
+  "tumor_stage",
+  "vital_status",
+  "os",
+  "os_time"
+)
+protein_cols <- dat_renamed |>
+  select(-any_of(clinical_vars)) |>
+  names()
+length(protein_cols)
+
+```
+
+### Keep major cancer types
+
+Our question focuses on major solid tumors. Small cancer types give unstable z-scores and too little patients, so we keep only cancer types with at least 'min_patients'.
+```{r}
+#| label: filter-major-cancers
+
+min_patients <- 100
+
+dat_renamed |>
+  count(cancer_type,
+        sort = TRUE)
+dat_major <- dat_renamed |> 
+  add_count(cancer_type,
+            name = "n_patients") |>
+  filter(n_patients >= min_patients) |>
+  select(-n_patients)
+
+dat_major |>
+  summarise(n_cancer_types = n_distinct(cancer_type),
+            n_patients = n())
+```
+#Survival variables 
+We convert survival time from days to years and patients lost within 3 years have an unkown outcome and are set to 'NA'
+```{r}
+#| label: survival-variables
+
+dat_survival <- dat_major |> 
+  filter(!is.na(os),
+         !is.na(os_time)) |>
+  mutate(
+    os_years = os_time/365.25,
+    died_within_3y = case_when(
+      os==1 & os_years <= 3~1,
+      os_years > 3 ~ 0,
+      .default = NA
+    )
+  ) |>
+  relocate(os_years,
+           died_within_3y,
+           .after=os_time)
+```
+
+#Age group 
+We are using age groups for describing and plotting the cohort
+```{r}
+#| label: age-groups 
+
+dat_age <- dat_survival |>
+  mutate(
+    age_group = case_when(
+      age < 50 ~ "<50",
+      age < 65 ~ "50-64",
+      age >= 65 ~ "65+",
+      .default = NA
+    )
+  )
+```
+
+#Protein z-scores within cancer types
+Protein levels differ between tissues, so to compare patients we need to standardise each protein within each cancer type. We keep both the raw
+values (used in the PCA) and the z-scores (used in the survival models).
+```{r}
+#| label: protein-zscores
+
+dat_aug <- dat_age |> 
+  group_by(cancer_type) |>
+  mutate(
+    across(
+      .cols = all_of(protein_cols),
+      .fns = ~ (.x -mean(.x))/sd(.x),
+      .names = "{.col}_z"
+    )
+  ) |>
+  ungroup()
+```
+
+#Sanity check
+We verify that the new variables look as expected and that every z-scored protein has mean 0 and standard deviation 1 within each cancer type.
+```{r}
+#| label: sanity-check
+
+dat_aug |>
+  count(died_within_3y)
+
+dat_aug |>
+  count(age_group)
+
+dat_aug |> 
+  select(cancer_type,
+         all_of(str_c(protein_cols,"_z"))) |>
+  pivot_longer(cols = -cancer_type,
+               names_to = "protein",
+               values_to = "z_score") |>
+  group_by(cancer_type,
+           protein) |>
+  summarise(mean_z = mean(z_score),
+            sd_z = sd(z_score),
+            .groups="drop") |>
+  summarise(max_abs_mean = max(abs(mean_z)),
+            min_sd=min(sd_z),
+            max_sd=max(sd_z))
+```
+#Save the augmented data
+```{r}
+#| label: save-augmented-data
+
+dat_final <- dat_aug |>
+  relocate(
+    patient,
+    cancer_type,
+    age,
+    age_group,
+    gender,
+    os,
+    os_time,
+    os_years,
+    died_within_3y
+  )
+
+write_tsv(
+  x= dat_final,
+  file=str_c(data_dir, "/03_dat_aug.tsv")
+)
+```
+
+# Part 4 
+
+```{r}
+#| label: load-augmented-data
+# Load the master dataset from step 03
+dat_aug <- read_tsv("../data/03_dat_aug.tsv", show_col_types = FALSE)
+
+```
+
+```{r}
+#| label: Summary-table-demographics
+# Sumerise cohort caracteristics by cancer type
+# By calculating demographic stats for each cancer type
+cohort_summary <- dat_aug |>
+  group_by(cancer_type) |>
+  summarise(
+    n_patients = n(),
+    mean_age = mean(age, na.rm = TRUE),
+    pct_female = mean(gender == "FEMALE", na.rm = TRUE) * 100,
+    pct_deceased = mean(os == 1, na.rm = TRUE) * 100,
+    median_OS_yrs = median(os_years, na.rm = TRUE)
+  ) |>
+  arrange(desc(n_patients))
+
+# Display demograpic summary table
+cohort_summary
+```
+
+```{r}
+#| label: plot-cohort-samplesize
+#| fig-width: 8
+#| fig-height: 5
+dat_aug |>
+  count(cancer_type) |>
+  ggplot(aes(x = fct_reorder(cancer_type, n), y = n, fill = cancer_type)) +
+  geom_col(show.legend = FALSE) +
+  coord_flip() +
+  labs(
+    title = "Patientcount ordered by cancer type",
+    subtitle = "TCGA Pan-cancer atlas RPPA proteomic datase",
+    x = "Cancer type",
+    y = "Amount of primary tumorpatients"
+  ) +
+  theme_bw()
+```
+
+```{r}
+#| label: plot-survival-by-cancer
+#| fig-width: 9
+#| fig-height: 6
+#| warning: false
+
+dat_aug |>
+  ggplot(aes(
+    x = fct_reorder(cancer_type, os_years, .fun = median),
+    y = os_years,
+    fill = os
+  )) +
+  geom_boxplot(alpha = 0.7, outlier.size = 0.8) +
+  scale_fill_manual(values = c("Deceased" = "#D55E00",
+                               "Living" = "#0072B2")) +
+  labs(
+    title = "Survival for cancertypes",
+    subtitle = "Seperated by survival status (Deceased vs. Living)",
+    x = "Cancer type",
+    y = "Overall survival (years)",
+    fill = "Status"
+  ) +
+  theme_bw() +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1))
+
+```
+
+To evaluate the relationship between protein expression and survival, we identify the 6 proteins that exhibit the greatest difference in mean z-score between deceased and living patients and visualice their expression profiles.
+
+```{r}
+#| label: plot-protein-expression-vs-survival
+#| fig-width: 9
+#| fig-height: 6
+#| warning: false
+
+#Identify the top 6 proteins with the biggest difference between Deceased and Living
+target_zs <- dat_aug |>
+  group_by(os) |>
+  summarise(across(ends_with("_z"), ~ mean(.x, na.rm = TRUE))) |>
+  pivot_longer(
+    cols = ends_with("_z"),
+    names_to = "protein",
+    values_to = "mean_z"
+  ) |>
+  pivot_wider(names_from = os, values_from = mean_z) |>
+  mutate(abs_diff = abs(`1` - `0`)) |>
+  slice_max(order_by = abs_diff, n = 6) |>
+  pull(protein)
+
+#Pivot to a long format and plot a boxplot
+dat_aug |>
+  select(patient, cancer_type, os, any_of(target_zs)) |>
+  pivot_longer(
+    cols = any_of(target_zs),
+    names_to = "protein",
+    values_to = "z_score"
+  ) |>
+  mutate(protein = str_remove(protein, "_z")) |>
+  ggplot(aes(x = os, y = z_score, fill = os)) +
+  geom_boxplot(alpha = 0.7, outlier.alpha = 0.5) +
+  facet_wrap(~ protein, scales = "free_y") +
+  scale_fill_manual(values = c("Deceased" = "#D55E00",
+                               "Living" = "#0072B2")) +
+  labs(
+    title = "Top candidate protein expression (z-score) vs. survival status",
+    subtitle = "The 6 proteins with the largest difference in z-score between survival groups",
+    x = "Survival status",
+    y = "Cancer stratified z-score",
+    fill = "Status"
+  ) +
+  theme_bw() +
+  theme(legend.position = "bottom")
+
+```
+
+### Gender and survirval
+
+```{r}
+#| message: false
+#| warning: false
+#Initial Idea:
+#See if there is any connection between gender and surviral
+cohort_summary |>
+  ggplot(
+    aes(
+      x = pct_female,
+      y = pct_deceased
+    )) +
+  geom_point() +
+  geom_smooth(method = "lm")
+  
+```
+
+```{r}
+model <- lm(pct_deceased ~ pct_female, data = cohort_summary)
+summary(model)
+```
+
+```{r}
+#Is there are a difference between gender and survirval time between cancer_type
+dat_aug |>
+  ggplot(
+    aes(
+      x = cancer_type,
+      y = os_years,
+      fill = gender
+    )
+  ) +
+  geom_boxplot()
+```
+
+```{r}
+#next goal: filter on only significance p-values
+p_values <- dat_aug |>
+  drop_na(os_years, gender) |>
+  group_by(cancer_type) |>
+  filter(n_distinct(gender) == 2) |>
+  summarise(
+    p_value = wilcox.test(
+      os_years ~ gender,
+      data = pick(os_years, gender),
+      exact = FALSE
+    )$p.value
+  ) |>
+  arrange(p_value) |>
+  mutate(
+  p_adjusted = p.adjust(p_value, method = "BH")
+  ) 
+  
+significant <- p_values |>
+  filter(p_value < 0.05)
+
+#plot significant cancertype, of survirval years and gender
+dat_aug |>
+  filter(cancer_type %in% significant$cancer_type) |>
+  ggplot(
+    aes(
+      x = cancer_type,
+      y = os_years,
+      fill = gender
+    )
+  ) +
+  geom_boxplot()
+
+```
+
+### Age at diagnosis and survival
+
+```{r}
+#| message: false
+#| warning: false
+# See if there's a correlation between os_years and age between cancer types
+
+dat_aug |>
+  ggplot(
+    aes(
+      x = age,
+      y = os_years,
+      colour = os
+    )
+  ) +
+  geom_point() + 
+  geom_smooth(method = 'lm') +
+  facet_wrap(~ cancer_type)
+
+```
+
+```{r}
+#| message: false
+#| warning: false
+
+#next goal: filter on only significance p-values
+p_values <- dat_aug |>
+  drop_na(os_years, age) |>
+  group_by(cancer_type) |>
+  summarise(
+    p_value = cor.test(
+      x = os_years,
+      y = age,
+      method = "spearman",
+      exact = FALSE
+    )$p.value,
+    correlation = cor(
+    x = os_years,
+    y = age,
+    method = "spearman"
+)
+  ) |>
+  arrange(p_value) |>
+  mutate(
+  p_adjusted = p.adjust(p_value, method = "BH")
+  )
+
+significant <- p_values |>
+  filter(p_adjusted < 0.05)
+
+dat_aug |>
+  filter(cancer_type %in% significant$cancer_type) |>
+  ggplot(
+    aes(
+      x = age,
+      y = os_years,
+     # fill = os,
+      colour = os
+    )
+  ) +
+  geom_point() + 
+  geom_smooth(method = 'lm') +
+  facet_wrap(~ cancer_type)
+
+```
+
+### Race and Survirval
+
+```{r}
+dat_aug |>
+  count(race)
+```
+
+```{r}
+dat_aug |>
+  count(cancer_type, race)
+```
+
+```{r}
+#| fig-height: 20
+#| fig-width: 8
+
+#filter on only significance p-values
+p_values <- dat_aug |>
+  drop_na(os_years, race) |>
+  group_by(cancer_type) |>
+  filter(n_distinct(race) >= 2) |>
+  summarise(
+    p_value = kruskal.test(
+      os_years ~ race,
+      data = pick(os_years, race),
+    )$p.value
+  ) |>
+  arrange(p_value) |>
+  mutate(
+  p_adjusted = p.adjust(p_value, method = "BH")
+  ) 
+  
+significant <- p_values |>
+  filter(p_value < 0.05)
+
+#plot significant cancertype, of survirval years and race
+dat_aug |>
+  filter(cancer_type %in% significant$cancer_type) |>
+  ggplot(
+    aes(
+      x = race,
+      y = os_years,
+      fill = race
+    )
+  ) +
+  geom_boxplot() +
+  facet_wrap(~ cancer_type, ncol = 1) +
+  coord_flip() +
+  theme_minimal() +
+  theme(legend.position = "none")
+
+```
+
+### Stage of tumor and survival
+
+```{r}
+dat_aug |>
+  count(tumor_stage)
+```
+
+```{r}
+dat_aug |>
+  count(cancer_type, tumor_stage)
+```
+
+```{r}
+#| fig-height: 20
+#| fig-width: 8
+
+#filter on only significance p-values
+p_values <- dat_aug |>
+  drop_na(os_years, tumor_stage) |>
+  group_by(cancer_type) |>
+  filter(n_distinct(tumor_stage) >= 2) |>
+  summarise(
+    p_value = kruskal.test(
+      os_years ~ tumor_stage,
+      data = pick(os_years, tumor_stage),
+    )$p.value
+  ) |>
+  arrange(p_value) |>
+  mutate(
+  p_adjusted = p.adjust(p_value, method = "BH")
+  ) 
+  
+significant <- p_values |>
+  filter(p_value < 0.05)
+
+#plot significant cancertype, of survirval years and race
+dat_aug |>
+  filter(cancer_type %in% significant$cancer_type) |>
+  ggplot(
+    aes(
+      x = tumor_stage,
+      y = os_years,
+      fill = tumor_stage
+    )
+  ) +
+  geom_boxplot() +
+  facet_wrap(~ cancer_type, ncol = 1) +
+  coord_flip() +
+  theme_minimal() +
+  theme(legend.position = "none")
+```
+
+# Part 5
+
+
+```{r}
+#| label: Load-augmented-data
+# Load the master dataset from step 03
+dat_aug <- read_tsv("../data/03_dat_aug.tsv", show_col_types = FALSE)
+```
+
+```{r}
+#we use this later to extract nly protein columns
+clinical_cols <- c(
+  "patient", "cancer_type", "os", "os_time", "died_within_3y", "race", "tumor_stage", "vital_status", "os_years", "age", "age_group", "gender"
+)
+```
+
+
+```{r}
+#| label: pca
+
+# Select all protein columns by excluding clinical metadata
+pca_prep <- dat_aug |>
+  select(-all_of(clinical_cols))
+
+# Run principal component analysis
+pca_fit <- prcomp(pca_prep, center = TRUE, scale. = FALSE)
+```
+
+
+```{r}
+#| label: plot_pca-variance
+#| fig-width: 8
+#| fig-height: 4.5
+
+# Extract the variance explained by PC with broom
+pca_var <- broom::tidy(pca_fit, matrix = "eigenvalues")
+
+#See plot for the first 10 components
+pca_var_graph <- pca_var |>
+  filter(PC <= 10) |>
+  ggplot(aes(x = as_factor(PC), y = percent * 100)) +
+  geom_col(fill = "#2B5C8F", alpha = 0.85) +
+  labs(
+    title = "Forklaret variance pr. hovedomponent (PCA)",
+    subtitle = "The first 10 PC for cancer stratified proteindata",
+    x = "Hovedkomponent",
+    y = "Explained variance %"
+  ) +
+  theme_bw()
+
+pca_var_graph
+```
+
+
+```{r}
+#| label: plot-pca-scores
+#| fig-width: 9
+#| fig-height: 5
+
+pca_scores <- broom::augment(pca_fit, data = dat_aug) |>
+  mutate(os_label = if_else(os == 1, "Deceased", "Living"))
+
+pca_graph <- pca_scores |>
+  ggplot(aes(x = .fittedPC1, y = .fittedPC2, color = os_label)) +
+  geom_point(alpha = 0.4, size = 1.2) +
+  scale_color_manual(values = c(
+    "Deceased" = "#D55E00",
+    "Living"   = "#0072B2"
+  )) +
+  labs(
+    title = "PCA Score Plot: PC1 vs PC2 Stratified by Survival Status",
+    subtitle = "Global proteomic variation in the TCGA cohort",
+    x = "PC1",
+    y = "PC2",
+    color = "Survival Status"
+  ) +
+  theme_bw()
+
+pca_graph
+```
+
+```{r}
+#| label: deseq2-style-analysis
+
+protein_screen <- dat_aug |>
+  pivot_longer(
+    cols = -all_of(clinical_cols),
+    names_to = "protein",
+    values_to = "z_score"
+  ) |>
+  group_by(protein) |>
+  nest() |>
+  mutate(
+    # Welch's two-sample t-test comparing z_score vs OS
+    test_res = map(data, ~ t.test(z_score ~ os, data = .x) |> tidy())
+  ) |>
+  unnest(test_res) |>
+  ungroup()
+
+
+```
+
+```{r}
+protein_screen <- protein_screen |> 
+  select(
+    protein,
+    mean_deceased = estimate1, 
+    mean_living = estimate2,
+    diff_z = estimate,       
+    p_value = p.value
+  ) |>
+  mutate(
+    # Adjust p-values for multiple testing
+    fdr = p.adjust(p_value, method = "BH"),
+    regulation = case_when(
+      fdr < 0.05 & diff_z > 0 ~ "Upregulated in Deceased (OS=1)",
+      fdr < 0.05 & diff_z < 0 ~ "Downregulated in Deceased (OS=1)",
+      TRUE ~ "Not Significant"
+    )
+  ) |>
+  arrange(fdr)
+```
+
+
+```{r}
+top_candidates <- protein_screen |>
+  filter(fdr < 0.05) |>
+  slice_max(abs(diff_z), n = 50)
+
+print(top_candidates)
+```
+
+
+```{r}
+#| label: ttest-volcano-plot
+#| fig-width: 9
+#| fig-height: 6
+
+volcano_df <- protein_screen |>
+  drop_na(fdr, diff_z) |>
+  mutate(
+    group = case_when(
+      fdr < 0.05 & diff_z > 0 ~ "Up in patients who died",
+      fdr < 0.05 & diff_z < 0 ~ "Up in patients who survived",
+      TRUE ~ "Not significant"
+    )
+  )
+
+#top 10 most significant proteins to label
+top_labels <- volcano_df |>
+  filter(group != "Not significant") |>
+  slice_min(fdr, n = 10)
+
+# Plot
+volcano_graph <- ggplot(volcano_df, aes(x = diff_z, y = -log10(fdr))) +
+  geom_point(aes(color = group), alpha = 0.8) +
+  geom_vline(xintercept = 0, linetype = "dashed", color = "grey40") +
+  geom_hline(yintercept = -log10(0.05), linetype = "dashed", color = "grey40") +
+  scale_color_manual(
+    name = NULL,
+    values = c(
+      "Up in patients who died"     = "firebrick",
+      "Up in patients who survived" = "steelblue",
+      "Not significant"             = "grey80"
+    )
+  ) +
+  geom_text(
+    data = top_labels,
+    aes(label = protein),
+    size = 3,
+    vjust = -0.6,
+    check_overlap = TRUE
+  ) +
+  annotate(
+    "text", x = max(volcano_df$diff_z), y = 0.3,
+    label = "Higher in patients who died \u2192", hjust = 1, size = 3,
+    fontface = "italic", color = "firebrick"
+  ) +
+  annotate(
+    "text", x = min(volcano_df$diff_z), y = 0.3,
+    label = "\u2190 Higher in patients who survived", hjust = 0, size = 3,
+    fontface = "italic", color = "steelblue"
+  ) +
+  labs(
+    x = "Difference in Mean Z-Score (Deceased - Living)",
+    y = "-Log10 Adjusted P-value (FDR)",
+    title = "Volcano Plot: Differential Protein Expression"
+  ) +
+  theme_minimal() +
+  theme(legend.position = "bottom")
+
+volcano_graph
+```
+
+```{r}
+#| label: nested-logistic-models
+
+# Restructure data to long format using the exact same clinical_cols exclusion
+dat_long <- dat_aug |> 
+  pivot_longer(
+    cols = -all_of(clinical_cols),
+    names_to = "protein",
+    values_to = "z_score"
+  ) |> 
+  select(patient, cancer_type, os, protein, z_score)
+
+# Group by protein and nest data
+dat_nested <- dat_long |> 
+  group_by(protein) |> 
+  nest()
+
+# Fit logistic regression per protein (os is already 0/1)
+dat_models <- dat_nested |> 
+  mutate(
+    model = map(
+      data, 
+      ~ glm(os ~ z_score, family = binomial, data = .x)
+    ),
+    model_tidy = map(
+      model, 
+      ~ tidy(.x, exponentiate = TRUE, conf.int = TRUE)
+    )
+  )
+
+# Unnest models
+model_results <- dat_models |> 
+  unnest(model_tidy) |> 
+  filter(term == "z_score") |> #filder by slope
+  ungroup() |> 
+  mutate(
+    q_value = p.adjust(p.value, method = "BH"), #correct for multiple testing
+    is_significant = if_else(q_value < 0.05, 
+                             "Significant", 
+                             "Not significant"),
+    is_significant = as_factor(is_significant)
+  ) |> 
+  select(
+    protein, estimate, std.error, statistic, p.value, q_value, 
+    conf.low, conf.high, is_significant
+  ) |> 
+  arrange(q_value)
+```
+
+```{r}
+#| label: top10-proteins
+
+top_protein_table <- model_results |>
+  slice_head(n = 50)
+top_protein_table
+```
+
+```{r}
+#| label: volcano-plot-logreg
+#| fig-width: 9
+#| fig-height: 6
+
+volcano_logreg_df <- model_results |>
+  drop_na(q_value, estimate) |>
+  mutate(
+    log_or = log(estimate),
+    group = case_when(
+      q_value < 0.05 & log_or > 0 ~ "Up in patients who died",
+      q_value < 0.05 & log_or < 0 ~ "Up in patients who survived",
+      TRUE ~ "Not significant"
+    )
+  )
+
+# Select top 10 most significant proteins to label
+top_labels_logreg <- volcano_logreg_df |>
+  filter(group != "Not significant") |>
+  slice_min(q_value, n = 10)
+
+# Plot
+p_volcano_logreg <- ggplot(volcano_logreg_df, aes(x = log_or, y = -log10(q_value))) +
+  geom_point(aes(color = group), alpha = 0.8) +
+  geom_vline(xintercept = 0, linetype = "dashed", color = "grey40") +
+  geom_hline(yintercept = -log10(0.05), linetype = "dashed", color = "grey40") +
+  scale_color_manual(
+    name = NULL,
+    values = c(
+      "Up in patients who died"     = "firebrick",
+      "Up in patients who survived" = "steelblue",
+      "Not significant"             = "grey80"
+    )
+  ) +
+  geom_text(
+    data = top_labels_logreg,
+    aes(label = protein),
+    size = 3,
+    vjust = -0.6,
+    check_overlap = TRUE
+  ) +
+  annotate(
+    "text", x = max(volcano_logreg_df$log_or), y = 0.3,
+    label = "Higher in patients who died \u2192", hjust = 1, size = 3,
+    fontface = "italic", color = "firebrick"
+  ) +
+  annotate(
+    "text", x = min(volcano_logreg_df$log_or), y = 0.3,
+    label = "\u2190 Higher in patients who survived", hjust = 0, size = 3,
+    fontface = "italic", color = "steelblue"
+  ) +
+  labs(
+    x = "Log(Odds Ratio) per Z-score increase",
+    y = "-Log10 Adjusted P-value (FDR)",
+    title = "Volcano Plot: Proteome-wide Survival Associations (Logistic Regression)"
+  ) +
+  theme_minimal() +
+  theme(legend.position = "bottom")
+
+p_volcano_logreg
+```
+
+```{r}
+# Extract significant protein names from each method and find the overlap
+shared_proteins <- intersect(
+  top_candidates |> pull(protein),
+  top_protein_table |> pull(protein)
+)
+
+length(shared_proteins)
+```
+
+
+```{r}
+#| label: forest-plot-consensus
+#| fig-width: 8
+#| fig-height: 10
+#| message: false
+
+
+forest_graph <- model_results |>
+  filter(protein %in% shared_proteins) |>
+  mutate(
+    direction = if_else(estimate > 1, "Risk (OR > 1)", "Protective (OR < 1)")
+  ) |>
+  ggplot(aes(
+    x = estimate,
+    y = fct_reorder(protein, estimate),
+    xmin = conf.low,
+    xmax = conf.high,
+    color = direction
+  )) +
+  geom_vline(xintercept = 1, linetype = "dashed", color = "gray40") +
+  geom_errorbar(height = 0.25, linewidth = 0.7) +
+  geom_point(size = 2.5) +
+  scale_color_manual(values = c(
+    "Risk (OR > 1)"       = "#D55E00",
+    "Protective (OR < 1)" = "#0072B2"
+  )) +
+  labs(
+    title = "Forest Plot: Top Consensus Survival-Associated Proteins",
+    subtitle = "Significant in both Welch's t-test and Logistic Regression (FDR < 0.05)",
+    x = "Odds Ratio (95% CI) per Z-score increase",
+    y = "Protein",
+    color = "Association"
+  ) +
+  theme_bw() +
+  theme(legend.position = "bottom")
+
+forest_graph
+```
+
+```{r}
+#| label: save-analysis-results
+
+dir.create("../results", showWarnings = FALSE, recursive = TRUE)
+
+ggsave(filename = "../results/05_pca_variance.png", plot = pca_var_graph)
+ggsave(filename = "../results/05_pca_scores.png", plot = pca_graph)
+ggsave(filename = "../results/05_volcano.png", plot = volcano_graph)
+ggsave(filename = "../results/05_forest.png", plot = forest_graph)
+
+write_tsv(model_results, "../data/05_dat_analysis_results_log.tsv")
+write_tsv(protein_screen, "../data/05_dat_analysis_results_des.tsv")
+```

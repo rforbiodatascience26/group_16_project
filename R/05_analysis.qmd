@@ -1,6 +1,7 @@
 ---
 title: "05_analysis"
 format: html
+embed-resources: true
 ---
 
 ## Objective

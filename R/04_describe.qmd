@@ -1,6 +1,7 @@
 ---
 title: "04_describe"
 format: html
+embed-resources: true
 ---
 
 ## Objective
@@ -8,7 +9,7 @@ format: html
 Here we will be doing explorative data analysis on our master database (`03_dat_aug.tsv`) Too look deeper at "How protein expression is linked to cancer survival?" we are looking more closely at:
 
 1.  Cohort demographics: PAtient counts, age distrubution, and survival outcomes across cancer types
-2.  Survival characteristics: Distrubution of overall survival duration (`OS_years`) stratified by survival status (Living vs. Deceased)
+2.  Survival characteristics: Distrubution of overall survival duration (`os_years`) stratified by survival status (Living vs. Deceased)
 3.  Proteomic variations: Comparison if the standardized protein expression levels (the z-scores) across survival groups and tumor types.
 
 ```{r}
@@ -34,10 +35,10 @@ cohort_summary <- dat_aug |>
   group_by(cancer_type) |>
   summarise(
     n_patients = n(),
-    mean_age = mean(age_at_initial_pathologic_diagnosis, na.rm = TRUE),
+    mean_age = mean(age, na.rm = TRUE),
     pct_female = mean(gender == "FEMALE", na.rm = TRUE) * 100,
-    pct_deceased = mean(OS_status == "Deceased", na.rm = TRUE) * 100,
-    median_OS_yrs = median(OS_years, na.rm = TRUE)
+    pct_deceased = mean(os == 1, na.rm = TRUE) * 100,
+    median_OS_yrs = median(os_years, na.rm = TRUE)
   ) |>
   arrange(desc(n_patients))
 
@@ -67,12 +68,13 @@ dat_aug |>
 #| label: plot-survival-by-cancer
 #| fig-width: 9
 #| fig-height: 6
+#| warning: false
 
 dat_aug |>
   ggplot(aes(
-    x = fct_reorder(cancer_type, OS_years, .fun = median),
-    y = OS_years,
-    fill = OS_status
+    x = fct_reorder(cancer_type, os_years, .fun = median),
+    y = os_years,
+    fill = os
   )) +
   geom_boxplot(alpha = 0.7, outlier.size = 0.8) +
   scale_fill_manual(values = c("Deceased" = "#D55E00",
@@ -95,31 +97,32 @@ To evaluate the relationship between protein expression and survival, we identif
 #| label: plot-protein-expression-vs-survival
 #| fig-width: 9
 #| fig-height: 6
+#| warning: false
 
 #Identify the top 6 proteins with the biggest difference between Deceased and Living
-target_zscores <- dat_aug |>
-  group_by(OS_status) |>
-  summarise(across(ends_with("_zscore"), ~ mean(.x, na.rm = TRUE))) |>
+target_zs <- dat_aug |>
+  group_by(os) |>
+  summarise(across(ends_with("_z"), ~ mean(.x, na.rm = TRUE))) |>
   pivot_longer(
-    cols = ends_with("_zscore"),
+    cols = ends_with("_z"),
     names_to = "protein",
     values_to = "mean_z"
   ) |>
-  pivot_wider(names_from = OS_status, values_from = mean_z) |>
-  mutate(abs_diff = abs(Deceased - Living)) |>
+  pivot_wider(names_from = os, values_from = mean_z) |>
+  mutate(abs_diff = abs(`1` - `0`)) |>
   slice_max(order_by = abs_diff, n = 6) |>
   pull(protein)
 
 #Pivot to a long format and plot a boxplot
 dat_aug |>
-  select(patient, cancer_type, OS_status, any_of(target_zscores)) |>
+  select(patient, cancer_type, os, any_of(target_zs)) |>
   pivot_longer(
-    cols = any_of(target_zscores),
+    cols = any_of(target_zs),
     names_to = "protein",
     values_to = "z_score"
   ) |>
-  mutate(protein = str_remove(protein, "_zscore")) |>
-  ggplot(aes(x = OS_status, y = z_score, fill = OS_status)) +
+  mutate(protein = str_remove(protein, "_z")) |>
+  ggplot(aes(x = os, y = z_score, fill = os)) +
   geom_boxplot(alpha = 0.7, outlier.alpha = 0.5) +
   facet_wrap(~ protein, scales = "free_y") +
   scale_fill_manual(values = c("Deceased" = "#D55E00",
@@ -139,6 +142,7 @@ dat_aug |>
 ### Gender and survirval
 
 ```{r}
+#| message: false
 #Initial Idea:
 #See if there is any connection between gender and surviral
 cohort_summary |>
@@ -163,7 +167,7 @@ dat_aug |>
   ggplot(
     aes(
       x = cancer_type,
-      y = OS_years,
+      y = os_years,
       fill = gender
     )
   ) +
@@ -173,13 +177,13 @@ dat_aug |>
 ```{r}
 #next goal: filter on only significance p-values
 p_values <- dat_aug |>
-  drop_na(OS_years, gender) |>
+  drop_na(os_years, gender) |>
   group_by(cancer_type) |>
   filter(n_distinct(gender) == 2) |>
   summarise(
     p_value = wilcox.test(
-      OS_years ~ gender,
-      data = pick(OS_years, gender),
+      os_years ~ gender,
+      data = pick(os_years, gender),
       exact = FALSE
     )$p.value
   ) |>
@@ -197,7 +201,7 @@ dat_aug |>
   ggplot(
     aes(
       x = cancer_type,
-      y = OS_years,
+      y = os_years,
       fill = gender
     )
   ) +
@@ -208,14 +212,16 @@ dat_aug |>
 ### Age at diagnosis and survival
 
 ```{r}
-# See if there's a correlation between OS_years and age_at_initial_pathologic_diagnosis between cancer types
+#| message: false
+#| warning: false
+# See if there's a correlation between os_years and age between cancer types
 
 dat_aug |>
   ggplot(
     aes(
-      x = age_at_initial_pathologic_diagnosis,
-      y = OS_years,
-      colour = OS_status
+      x = age,
+      y = os_years,
+      colour = os
     )
   ) +
   geom_point() + 
@@ -225,20 +231,22 @@ dat_aug |>
 ```
 
 ```{r}
+#| message: false
+#| warning: false
 #next goal: filter on only significance p-values
 p_values <- dat_aug |>
-  drop_na(OS_years, age_at_initial_pathologic_diagnosis) |>
+  drop_na(os_years, age) |>
   group_by(cancer_type) |>
   summarise(
     p_value = cor.test(
-      x = OS_years,
-      y = age_at_initial_pathologic_diagnosis,
+      x = os_years,
+      y = age,
       method = "spearman",
       exact = FALSE
     )$p.value,
     correlation = cor(
-    x = OS_years,
-    y = age_at_initial_pathologic_diagnosis,
+    x = os_years,
+    y = age,
     method = "spearman"
 )
   ) |>
@@ -254,10 +262,10 @@ dat_aug |>
   filter(cancer_type %in% significant$cancer_type) |>
   ggplot(
     aes(
-      x = age_at_initial_pathologic_diagnosis,
-      y = OS_years,
-     # fill = OS_status,
-      colour = OS_status
+      x = age,
+      y = os_years,
+     # fill = os,
+      colour = os
     )
   ) +
   geom_point() + 
@@ -284,13 +292,13 @@ dat_aug |>
 
 #filter on only significance p-values
 p_values <- dat_aug |>
-  drop_na(OS_years, race) |>
+  drop_na(os_years, race) |>
   group_by(cancer_type) |>
   filter(n_distinct(race) >= 2) |>
   summarise(
     p_value = kruskal.test(
-      OS_years ~ race,
-      data = pick(OS_years, race),
+      os_years ~ race,
+      data = pick(os_years, race),
     )$p.value
   ) |>
   arrange(p_value) |>
@@ -307,7 +315,7 @@ dat_aug |>
   ggplot(
     aes(
       x = race,
-      y = OS_years,
+      y = os_years,
       fill = race
     )
   ) +
@@ -323,12 +331,12 @@ dat_aug |>
 
 ```{r}
 dat_aug |>
-  count(ajcc_pathologic_tumor_stage)
+  count(tumor_stage)
 ```
 
 ```{r}
 dat_aug |>
-  count(cancer_type, ajcc_pathologic_tumor_stage)
+  count(cancer_type, tumor_stage)
 ```
 
 ```{r}
@@ -337,13 +345,13 @@ dat_aug |>
 
 #filter on only significance p-values
 p_values <- dat_aug |>
-  drop_na(OS_years, ajcc_pathologic_tumor_stage) |>
+  drop_na(os_years, tumor_stage) |>
   group_by(cancer_type) |>
-  filter(n_distinct(ajcc_pathologic_tumor_stage) >= 2) |>
+  filter(n_distinct(tumor_stage) >= 2) |>
   summarise(
     p_value = kruskal.test(
-      OS_years ~ ajcc_pathologic_tumor_stage,
-      data = pick(OS_years, ajcc_pathologic_tumor_stage),
+      os_years ~ tumor_stage,
+      data = pick(os_years, tumor_stage),
     )$p.value
   ) |>
   arrange(p_value) |>
@@ -359,9 +367,9 @@ dat_aug |>
   filter(cancer_type %in% significant$cancer_type) |>
   ggplot(
     aes(
-      x = ajcc_pathologic_tumor_stage,
-      y = OS_years,
-      fill = ajcc_pathologic_tumor_stage
+      x = tumor_stage,
+      y = os_years,
+      fill = tumor_stage
     )
   ) +
   geom_boxplot() +
