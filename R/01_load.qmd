@@ -1,6 +1,7 @@
 ---
 title: "01_load"
 format: html
+embed-resources: true
 ---
 
 ## Objective
@@ -12,7 +13,7 @@ Here we download the raw TCGA Pan-Cancer Atlas and proteomic (RPPA) datasets and
 #| message: false
 #| warning: false
 
-library("tidyverse")
+library("readr")
 library("curl")
 ```
 
@@ -37,7 +38,7 @@ path_raw_clinical <- "../_raw/clinical_data.tsv"
 path_raw_rppa <- "../_raw/rppa_data.tsv.gz"
 
 path_load_clinical <- "../data/01_dat_load_clinical.tsv"
-path_load_rppa <- "../data/01_dat_load_rppa.tsv.gz"
+path_load_rppa <- "../data/01_dat_load_rppa.tsv"
 
 if (!file.exists(path_raw_clinical)) {
   curl::curl_download(
@@ -58,6 +59,9 @@ if (!file.exists(path_raw_rppa)) {
 ### Load and save data
 
 ```{r}
+#| message: false
+#| warning: false
+
 Sys.setenv(VROOM_CONNECTION_SIZE = 1e7)
 
 clinical_data <- read_tsv(path_raw_clinical, show_col_types = FALSE)

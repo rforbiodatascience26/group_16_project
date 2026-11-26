@@ -1,6 +1,7 @@
 ---
 title: "02_clean"
 format: html
+embed-resources: true
 ---
 ## Objectives
 Here we clean and merge the raw clinical and RPPA datasest
@@ -31,7 +32,7 @@ library("tidyverse")
 clinical_raw <- read_tsv("../data/01_dat_load_clinical.tsv", show_col_types = FALSE)
 
 Sys.setenv(VROOM_CONNECTION_SIZE = 1e7)
-rppa_raw <- read_tsv("../data/01_dat_load_rppa.tsv.gz", show_col_types = FALSE)
+rppa_raw <- read_tsv("../data/01_dat_load_rppa.tsv", show_col_types = FALSE)
 
 # Filter clinical data
 # Filtering for primary tumors (-01), shortening barcode to a 12 character patient-ID, and select key columns
