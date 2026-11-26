@@ -16,10 +16,9 @@ library("tidyverse")
 library("curl")
 ```
 
-```{r}
-#| label: download-raw-data
+### Download raw data
 
-# Define relative folder paths
+```{r}
 raw_dir <- "../_raw"
 data_dir <- "../data"
 
@@ -31,18 +30,15 @@ if (!dir.exists(data_dir)) {
   dir.create(data_dir, recursive = TRUE)
 }
 
-# Define URLs and file paths
 url_clinical <- "https://pancanatlas.xenahubs.net/download/Survival_SupplementalTable_S1_20171025_xena_sp"
 url_rppa <- "https://pancanatlas.xenahubs.net/download/TCGA-RPPA-pancan-clean.xena.gz"
 
 path_raw_clinical <- "../_raw/clinical_data.tsv"
 path_raw_rppa <- "../_raw/rppa_data.tsv.gz"
 
-# Intermediate outputs saved to data/
 path_load_clinical <- "../data/01_dat_load_clinical.tsv"
 path_load_rppa <- "../data/01_dat_load_rppa.tsv.gz"
 
-# Download if not already cached locally
 if (!file.exists(path_raw_clinical)) {
   curl::curl_download(
     url = url_clinical,
@@ -59,17 +55,14 @@ if (!file.exists(path_raw_rppa)) {
 
 ```
 
-```{r}
-#| label: load and save data
+### Load and save data
 
-# Expanding buffer for wide RPPA file
+```{r}
 Sys.setenv(VROOM_CONNECTION_SIZE = 1e7)
 
-# Load the raw datasest into R
 clinical_data <- read_tsv(path_raw_clinical, show_col_types = FALSE)
 rppa_data <- read_tsv(path_raw_rppa, show_col_types = FALSE)
 
-# Save the initial loaded data into 'data' folder for the next step
 write_tsv(clinical_data, path_load_clinical)
 write_tsv(rppa_data, path_load_rppa)
 ```
