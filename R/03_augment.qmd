@@ -5,15 +5,19 @@ format: html
 
 ## Objective
 
-Here we transform our clean dataset (`02_dat_clean.tsv`) into a master analytical dataset (\`03_dat_aug.tsv)
+Here we transform our clean dataset (`02_dat_clean.tsv`) into a master analytical dataset (`03_dat_aug.tsv`)
 
-To look deeper at our research question "How is protein expression linked to cancer survival across major solid tumors?" We perpare our dataset we make the following data decisions:
+To look deeper at our research question "How is protein expression linked to cancer survival across major solid tumors?", we make the following decisions:
 
-1.  Convert `OS.time` from days to years (`OS_years = OS.time / 365`) and create `OS_status`(`Deceased`/ `Living`)
+1. Give the clinical variables short snake_case names
 
-2. Dividing patients into age catogories (<50, 50-64, 65+)
+2. Keep only cancer types with at least 100 patients
 
-3. Cancer-stratified Z-score: Standadizing protein expression within each cancer type so that biological baseline differences between tissue types does not distort the somparison
+3. Convert `OS.time` from days to years (`OS_years = OS.time / 365`) and create `OS_status`(`Deceased`/ `Living`)
+
+4. Dividing patients into age categories 
+
+5. Cancer-stratified Z-score: Standardizing protein expression within each cancer type, so that biological baseline differences between tissue types does not distort the comparison
 
 ```{r}
 #| label: setup
@@ -27,60 +31,175 @@ library("tidyverse")
 #| label: load-clean-data
 
 # Load the clean merged dataset from step 02
-dat_clean <- read_tsv("../data/02_dat_clean.tsv", show_col_types = FALSE)
+data_dir <- "../data"
+dat_clean <- read_tsv(
+  file= str_c(data_dir, "/02_dat_clean.tsv"), show_col_types = FALSE)
 ```
+## Rename clinical variables
+```{r}
+#| label: rename-clinical
+
+dat_renamed <- dat_clean |>
+  rename(
+    age = age_at_initial_pathologic_diagnosis,
+    tumor_stage = ajcc_pathologic_tumor_stage,
+    os = OS,
+    os_time = OS.time
+  )
+```
+
+## Identify protein columns
+
+We save the names of the protein columns before adding any new variables,
+so that later steps know exactly which columns are proteins.
 
 ```{r}
-#|label: augment-data
+#| label: identify-proteins
 
-# Define clinical variabels to exclude from protein scaling
 clinical_vars <- c(
-  "sample", "patient", "cancer_type", "age_at_initial_pathologic_diagnosis", "gender", "race", "ajcc_pathologic_tumor_stage", "vital_status", "OS", "OS.time"
+  "patient",
+  "cancer_type",
+  "age",
+  "gender",
+  "race",
+  "tumor_stage",
+  "vital_status",
+  "os",
+  "os_time"
 )
-
-# Augment clinical data
-dat_aug <- dat_clean |>
-  filter(!is.na(OS), !is.na(OS.time)) |>
-  mutate(
-    #Convert categorical strings
-    cancer_type = as_factor(cancer_type),
-    gender = as_factor(gender),
-    OS_status = if_else(OS == 1, "Deceased", "Living") |> as_factor(),
-    
-    #Calculate overall survival in years
-    OS_years = OS.time / 365,
-    
-    #Ordered age categories
-    age_group = case_when(
-      age_at_initial_pathologic_diagnosis < 50 ~ "< 50",
-      age_at_initial_pathologic_diagnosis >= 50 &
-        age_at_initial_pathologic_diagnosis < 65 ~ "50-64",
-      age_at_initial_pathologic_diagnosis >= 65 ~ "65+",
-      TRUE ~ NA_character_
-    ),
-    age_group = fct(age_group, levels = c("< 50", "50-64", "65+"))
-  )
-
-# Standardize protein expression per cancer type
-dat_aug <- dat_aug |>
-  group_by(cancer_type) |>
-  mutate(across(
-    where(is.numeric) & !any_of(c(clinical_vars, "OS_status", "OS_years", "age_group")),
-    ~ c(scale(.x)),
-    .names = "{.col}_zscore"
-  )) |>
-  ungroup()
+protein_cols <- dat_renamed |>
+  select(-any_of(clinical_vars)) |>
+  names()
+length(protein_cols)
 
 ```
 
+## Keep major cancer types
+
+Our question focuses on major solid tumors. Small cancer types give unstable z-scores and too little patients, so we keep only cancer types with at least 'min_patients'.
+```{r}
+#| label: filter-major-cancers
+
+min_patients <- 100
+
+dat_renamed |>
+  count(cancer_type,
+        sort = TRUE)
+dat_major <- dat_renamed |> 
+  add_count(cancer_type,
+            name = "n_patients") |>
+  filter(n_patients >= min_patients) |>
+  select(-n_patients)
+
+dat_major |>
+  summarise(n_cancer_types = n_distinct(cancer_type),
+            n_patients = n())
+```
+## Survival variables 
+
+We convert survival time from days to years and patients lost within 3 years have an unkown outcome and are set to 'NA'
+```{r}
+#| label: survival-variables
+
+dat_survival <- dat_major |> 
+  filter(!is.na(os),
+         !is.na(os_time)) |>
+  mutate(
+    os_years = os_time/365.25,
+    died_within_3y = case_when(
+      os==1 & os_years <= 3~1,
+      os_years > 3 ~ 0,
+      .default = NA
+    )
+  ) |>
+  relocate(os_years,
+           died_within_3y,
+           .after=os_time)
+```
+
+## Age group 
+
+We are using age groups for describing and plotting the cohort
+```{r}
+#| label: age-groups 
+
+dat_age <- dat_survival |>
+  mutate(
+    age_group = case_when(
+      age < 50 ~ "<50",
+      age < 65 ~ "50-64",
+      age >= 65 ~ "65+",
+      .default = NA
+    )
+  )
+```
+
+## Protein z-scores within cancer types
+
+Protein levels differ between tissues, so to compare patients we need to standardise each protein within each cancer type. We keep both the raw values (used in the PCA) and the z-scores (used in the survival models).
+```{r}
+#| label: protein-zscores
+
+dat_aug <- dat_age |> 
+  group_by(cancer_type) |>
+  mutate(
+    across(
+      .cols = all_of(protein_cols),
+      .fns = ~ (.x -mean(.x))/sd(.x),
+      .names = "{.col}_z"
+    )
+  ) |>
+  ungroup()
+```
+
+## Sanity check
+
+We verify that the new variables look as expected and that every z-scored protein has mean 0 and standard deviation 1 within each cancer type.
+```{r}
+#| label: sanity-check
+
+dat_aug |>
+  count(died_within_3y)
+
+dat_aug |>
+  count(age_group)
+
+dat_aug |> 
+  select(cancer_type,
+         all_of(str_c(protein_cols,"_z"))) |>
+  pivot_longer(cols = -cancer_type,
+               names_to = "protein",
+               values_to = "z_score") |>
+  group_by(cancer_type,
+           protein) |>
+  summarise(mean_z = mean(z_score),
+            sd_z = sd(z_score),
+            .groups="drop") |>
+  summarise(max_abs_mean = max(abs(mean_z)),
+            min_sd=min(sd_z),
+            max_sd=max(sd_z))
+```
+## Save the augmented data
 ```{r}
 #| label: save-augmented-data
-# Reorder the key clinical columns to the left and save as a master database
+
 dat_final <- dat_aug |>
-  relocate(patient, cancer_type, OS, OS_status, OS.time, OS_years, age_group, gender)
+  relocate(
+    patient,
+    cancer_type,
+    age,
+    age_group,
+    gender,
+    os,
+    os_time,
+    os_years,
+    died_within_3y
+  )
 
-write_tsv(dat_final, "../data/03_dat_aug.tsv")
+write_tsv(
+  x= dat_final,
+  file=str_c(data_dir, "/03_dat_aug.tsv")
+)
 ```
-
 
 

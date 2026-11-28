@@ -3,6 +3,8 @@ title: "01_load"
 format: html
 ---
 
+Which proteins are associated with overall survival in major solid tumours, and are these associations the same across cancer types?
+
 ## Objective
 
 Here we download the raw TCGA Pan-Cancer Atlas and proteomic (RPPA) datasets and save them. The raw data is downloaded into `_raw/` (ignored by Git) and the loaded output is read into R and saved as uncleaned intermediate files into `data/`
