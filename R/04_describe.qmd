@@ -50,17 +50,23 @@ cohort_summary
 #| fig-width: 8
 #| fig-height: 5
 dat_aug |>
-  count(cancer_type) |>
-  ggplot(aes(x = fct_reorder(cancer_type, n), y = n, fill = cancer_type)) +
-  geom_col(show.legend = FALSE) +
+  count(cancer_type, vital_status) |>
+  ggplot(aes(
+    x = fct_reorder(cancer_type, n, .fun = sum),
+    y = n,
+    fill = vital_status
+    )) +
+  geom_col() +
   coord_flip() +
+  scale_fill_manual(values = c("Alive" = "#0072B2", "Dead" = "#D55E00")) +
   labs(
-    title = "Patientcount ordered by cancer type",
-    subtitle = "TCGA Pan-cancer atlas RPPA proteomic datase",
+    title = "Patient count and outcome across cancer types",
+    subtitle = "TCGA Pan-cancer atlas RPPA proteomic dataset",
     x = "Cancer type",
-    y = "Amount of primary tumorpatients"
+    y = "Number of primary tumor patients"
   ) +
-  theme_bw()
+  theme_bw() +
+  theme(legend.position = "bottom")
 ```
 
 ```{r}
@@ -96,13 +102,15 @@ To evaluate the relationship between protein expression and survival, we identif
 #| fig-width: 9
 #| fig-height: 6
 
-#Identify the top 6 proteins with the biggest difference between Dead and Alive
+#Identify the top 6 proteins with the biggest difference between Dead and Alive (biggest differnce in the mean value of the z-score)
 target_zscores <- dat_aug |>
   group_by(vital_status) |>
-  summarise(across(ends_with("_z", ignore.case = FALSE),
-                   ~ mean(.x, na.rm = TRUE))) |>
+  summarise(across(
+    ends_with("_z"),
+    \(x) mean(x, na.rm = TRUE)
+  )) |>
   pivot_longer(
-        cols = ends_with("_z", ignore.case = FALSE),
+    cols = ends_with("_z"),
     names_to = "protein",
     values_to = "mean_z"
   ) |>
