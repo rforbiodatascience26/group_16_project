@@ -25,6 +25,107 @@ library("tidyverse")
 dat_aug <- read_tsv("../data/03_dat_aug.tsv", show_col_types = FALSE)
 
 ```
+## Outcome labels 
+
+We translate the 3-year outcome into readable labels. Patients lost to follow-up before 3 years are labelled as censored. Age groups and outcomes are converted to factors so they apperar in a logical order.
+
+```{r}
+#| label: outcome-labels
+
+dat_desc <- dat_aug |>
+  mutate(
+    outcome_3y = case_when(
+      died_within_3y == 1 ~ "Died within 3 years",
+      died_within_3y == 0 ~ "Survived 3 years",
+      .default = "Unknown"
+    ),
+    outcome_3y = fct(outcome_3y,
+                     levels = c("Died within 3 years",
+                                "Survived 3 years",
+                                "Unknown")),
+    age_group = fct(age_group,
+                    levels = c("<50","50-64", "65+"))
+  )
+```
+
+```{r}
+#| label: patients-outcome
+#| fig-width: 8
+#| fig-height: 6
+
+patients_outcome <- dat_desc |>
+  count(cancer_type,outcome_3y) |> 
+  ggplot(aes(
+    x= fct_reorder(cancer_type,n,.fun=sum),
+    y=n,
+    fill=outcome_3y)) +
+  geom_col() +
+  coord_flip() +
+  scale_fill_manual(values = c("Died within 3 years" = "#D55E00", "Survived 3 years"= "#0072B2", "Unknown" = "grey70")) +
+  labs(title= "Patients and 3-year outcome per cancer type",
+       subtitle = "TCGA PanCanAtlas primary tumours with RPPA data",
+       x = "Cancer type",
+       y = "Number of patients",
+       fill = "3-year outcome") +
+  theme_bw() +
+  theme(legend.position = "bottom")
+
+patients_outcome
+```
+
+## 3-year death rate per cancer type 
+Death rates differ strongly between cancer types, so cancer type must be accounted for when relating proteins to survival. The numbers next to the bars show the number of deaths within 3 years.
+
+```{r}
+#| label: plot-death-rate-cancer
+
+dat_desc |>
+  drop_na(died_within_3y) |>
+  group_by(cancer_type) |>
+  summarise(n_died_3y = sum(died_within_3y == 1),
+            pct_died_3y = mean(died_within_3y) * 100) |>
+  ggplot(aes(x = fct_reorder(cancer_type, pct_died_3y),
+             y = pct_died_3y)) +
+  geom_col(fill = "#D55E00") +
+  geom_text(aes(label = n_died_3y),
+            hjust = -0.2,
+            size = 3) +
+  coord_flip() +
+  scale_y_continuous(expand = expansion(mult = c(0, 0.1))) +
+  labs(title = "Share of patients who died within 3 years",
+       subtitle = "Numbers show deaths within 3 years per cancer type",
+       x = "Cancer type",
+       y = "Died within 3 years (%)") +
+  theme_bw()
+```
+
+## 3-year death rate per age group
+
+Older patients are expected to die more often regardless of protein expression, so age should be considered.
+
+```{r}
+#| label: plot-death-rate-age
+#| fig-width: 6
+#| fig-height: 4
+
+dat_desc |>
+  drop_na(died_within_3y, age_group) |>
+  group_by(age_group) |>
+  summarise(n_known = n(),
+            pct_died_3y = mean(died_within_3y) * 100) |>
+  ggplot(aes(x = age_group,
+             y = pct_died_3y)) +
+  geom_col(fill = "#D55E00") +
+  geom_text(aes(label = str_c("n = ", n_known)),
+            vjust = -0.5,
+            size = 3) +
+  scale_y_continuous(expand = expansion(mult = c(0, 0.1))) +
+  labs(title = "Share of patients who died within 3 years by age group",
+       x = "Age at diagnosis",
+       y = "Died within 3 years (%)") +
+  theme_bw()
+```
+ 
 
 ```{r}
 #| label: Summary-table-demographics
@@ -363,7 +464,7 @@ p_values <- dat_aug |>
 significant <- p_values |>
   filter(p_adjusted < 0.05)
 
-#plot significant cancertype, of survirval years and race
+#plot significant cancer type, of survival years and race
 dat_aug |>
   filter(cancer_type %in% significant$cancer_type) |>
   ggplot(
