@@ -31,7 +31,7 @@ editor:
 
 ------------------------------------------------------------------------
 
-## Slide 2: Introduction - Research Question & Aims
+## Slide 2: Research Question & Aims
 
 ### Research question
 
