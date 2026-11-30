@@ -143,7 +143,7 @@ knitr::include_graphics("../results/04_proteinexpression_survival.png")
 ### Global Proteomic Landscape (PCA)
 
 ```{r}
-#| label: fig-protein-survival
+#| label: PCA
 #| echo: false
 #| fig-align: center
 #| out-width: "85%"
