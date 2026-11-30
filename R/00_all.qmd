@@ -3,6 +3,9 @@ title: "00_all"
 author: "Andrei Ciobotar-Ovidiu"
 format: html
 embed-resources: true
+editor: 
+  markdown: 
+    wrap: 72
 ---
 
 # Part 1
@@ -166,9 +169,9 @@ dat_renamed <- dat_clean |>
   )
 ```
 
+We save the names of the protein columns before adding any new
+variables, so that later steps know exactly which columns are proteins.
 
-We save the names of the protein columns before adding any new variables,
-so that later steps know exactly which columns are proteins.
 ```{r}
 # Identify protein columns
 
@@ -194,7 +197,10 @@ length(protein_cols)
 
 ### Keep major cancer types
 
-Our question focuses on major solid tumors. Small cancer types give unstable z-scores and too little patients, so we keep only cancer types with at least 'min_patients'.
+Our question focuses on major solid tumors. Small cancer types give
+unstable z-scores and too little patients, so we keep only cancer types
+with at least 'min_patients'.
+
 ```{r}
 #| label: filter-major-cancers
 
@@ -213,8 +219,10 @@ dat_major |>
   summarise(n_cancer_types = n_distinct(cancer_type),
             n_patients = n())
 ```
-#Survival variables 
-We convert survival time from days to years and patients lost within 3 years have an unkown outcome and are set to 'NA'
+
+#Survival variables We convert survival time from days to years and
+patients lost within 3 years have an unkown outcome and are set to 'NA'
+
 ```{r}
 #| label: survival-variables
 
@@ -234,8 +242,9 @@ dat_survival <- dat_major |>
            .after=os_time)
 ```
 
-#Age group 
-We are using age groups for describing and plotting the cohort
+#Age group We are using age groups for describing and plotting the
+cohort
+
 ```{r}
 #| label: age-groups 
 
@@ -250,9 +259,11 @@ dat_age <- dat_survival |>
   )
 ```
 
-#Protein z-scores within cancer types
-Protein levels differ between tissues, so to compare patients we need to standardise each protein within each cancer type. We keep both the raw
-values (used in the PCA) and the z-scores (used in the survival models).
+#Protein z-scores within cancer types Protein levels differ between
+tissues, so to compare patients we need to standardise each protein
+within each cancer type. We keep both the raw values (used in the PCA)
+and the z-scores (used in the survival models).
+
 ```{r}
 #| label: protein-zscores
 
@@ -268,8 +279,10 @@ dat_aug <- dat_age |>
   ungroup()
 ```
 
-#Sanity check
-We verify that the new variables look as expected and that every z-scored protein has mean 0 and standard deviation 1 within each cancer type.
+#Sanity check We verify that the new variables look as expected and that
+every z-scored protein has mean 0 and standard deviation 1 within each
+cancer type.
+
 ```{r}
 #| label: sanity-check
 
@@ -294,7 +307,9 @@ dat_aug |>
             min_sd=min(sd_z),
             max_sd=max(sd_z))
 ```
+
 #Save the augmented data
+
 ```{r}
 #| label: save-augmented-data
 
@@ -317,7 +332,7 @@ write_tsv(
 )
 ```
 
-# Part 4 
+# Part 4
 
 ```{r}
 #| label: load-augmented-data
@@ -390,7 +405,10 @@ dat_aug |>
 
 ```
 
-To evaluate the relationship between protein expression and survival, we identify the 6 proteins that exhibit the greatest difference in mean z-score between deceased and living patients and visualice their expression profiles.
+To evaluate the relationship between protein expression and survival, we
+identify the 6 proteins that exhibit the greatest difference in mean
+z-score between deceased and living patients and visualice their
+expression profiles.
 
 ```{r}
 #| label: plot-protein-expression-vs-survival
@@ -682,7 +700,6 @@ dat_aug |>
 
 # Part 5
 
-
 ```{r}
 #| label: Load-augmented-data
 # Load the master dataset from step 03
@@ -696,7 +713,6 @@ clinical_cols <- c(
 )
 ```
 
-
 ```{r}
 #| label: pca
 
@@ -707,7 +723,6 @@ pca_prep <- dat_aug |>
 # Run principal component analysis
 pca_fit <- prcomp(pca_prep, center = TRUE, scale. = FALSE)
 ```
-
 
 ```{r}
 #| label: plot_pca-variance
@@ -732,7 +747,6 @@ pca_var_graph <- pca_var |>
 
 pca_var_graph
 ```
-
 
 ```{r}
 #| label: plot-pca-scores
@@ -803,7 +817,6 @@ protein_screen <- protein_screen |>
   arrange(fdr)
 ```
 
-
 ```{r}
 top_candidates <- protein_screen |>
   filter(fdr < 0.05) |>
@@ -811,7 +824,6 @@ top_candidates <- protein_screen |>
 
 print(top_candidates)
 ```
-
 
 ```{r}
 #| label: ttest-volcano-plot
@@ -1002,7 +1014,6 @@ shared_proteins <- intersect(
 
 length(shared_proteins)
 ```
-
 
 ```{r}
 #| label: forest-plot-consensus
