@@ -12,7 +12,7 @@
 : Project Contributors
 
 ## Link to presentation
-raw.githubusercontent.com/rforbiodatascience26/group_16_project/refs/heads/main/doc/presentation.html?token=GHSAT0AAAAAAEQS2C4CYFPTXFGS4GLHFLAO2YN64NQ
+http://raw.githack.com/rforbiodatascience26/group_16_project/refs/heads/main/doc/presentation.html?token=GHSAT0AAAAAAEQS2C4DS3DUWQBWO3QRNDZW2YN7XCQ
 
 ## Data retrieval
 
