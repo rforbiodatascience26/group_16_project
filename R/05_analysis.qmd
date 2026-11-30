@@ -13,11 +13,13 @@ We use three statistical methods:
 
 1. Unsupervised PCA (Principal Component Analysis): Evaluating whether overall proteomic profiles cluster according to survival status (`OS_status`) or cancer type (`cancer_type`).
 
-Two approaches of choosing the most significant proteins + Volcano Plots:
-2. Differential expression analysis with ttest: Modeling the association between all 217 proteins and survival, with correction for multiple testing (Benjamini-Hochberg FDR).
-3. Proteome-wide Logistic Regression (Purrr + Broom): Modeling the association between all 217 proteins and survival, with correction for multiple testing (Benjamini-Hochberg FDR).
+2. Differential expression analysis with ttest: Modeling the association between all 217 proteins and survival, with correction for multiple testing (Benjamini-Hochberg FDR) + Volcano plot
 
-4. Visualization of intersection of proteins between the above approaches: Forest Plot to highlight the most significant candidate proteins.
+3. Forest Plot to highlight the most significant candidate proteins.
+
+4. Visualising the boxplot showing different expression in top candidate proteins per cancer type
+
+5. Heatmap to compare Log Odds Ratio (obtained by fitting Logistic Regression) of death per protein against each cancer type.
 
 
 ```{r}
@@ -76,9 +78,9 @@ pca_var_graph <- pca_var |>
   ggplot(aes(x = as_factor(PC), y = percent * 100)) +
   geom_col(fill = "#2B5C8F", alpha = 0.85) +
   labs(
-    title = "Forklaret variance pr. hovedomponent (PCA)",
+    title = "Explained variance pr. principal components (PCA)",
     subtitle = "The first 10 PC for cancer stratified proteindata",
-    x = "Hovedkomponent",
+    x = "Principal components",
     y = "Explained variance %"
   ) +
   theme_bw()
@@ -291,7 +293,7 @@ boxplot
 top16_names <- top_candidates |> 
   pull(protein)
 
-#Perform Logistic Regression
+#perform Logistic Regression
 cancer_logreg <- dat_aug |>
   select(cancer_type, os, all_of(top16_names)) |>
   pivot_longer(
