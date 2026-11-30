@@ -18,39 +18,41 @@ editor:
 
 ## Introduction: Why study proteins?
 
--   *Proteins do the work in our cells.* They control most cancer
-    pathways such as growth, survival and invasion.
--   Protein levels and their activation states (e.g. phosphorylation),
+-   **Proteins do the work in our cells.** They control most cancer pathways 
+    such as  growth, survival and invasion.
+-   Protein levels and their activation states (e.g. phosphorylation), 
     which makes them closer to the tumour's actual behaviour than mRNA
--   *RPPA measures them at scale.* Reverse Phase Protein Array is an
-    antibody-based method that measures around 250 proteins and
-    phosphoproteins in each tumour sample.
-    -   *TCGA links proteins to outcomes* the Pan-Cancer Atlas combines
-        RPPA profiles with clinical follow-up for thousands of patients
-        across many cancer types
--   *Why it matters:* survival-associated proteins are candidate
+-   **RPPA measures them at scale.** Reverse Phase Protein Array is an 
+    antibody-based method that measures around 250 proteins and                                      phosphoproteins 
+    in each tumour sample.
+-   **TCGA links proteins to outcomes** the Pan-Cancer Atlas combines 
+    RPPA profiles with clinical follow-up for thousands of patients across 
+    many cancer types
+-   **Why it matters:** survival-associated proteins are candidate
     prognostic biomarkers and potential drug targets
 
 ------------------------------------------------------------------------
 
 ## Slide 2: Introduction - Research Question & Aims
 
-### Research Question
+### Research question
 
-> *"How is cancer-stratified protein expression linked to patient
-> survival across major solid tumors?"*
+> *"How is protein expression linked to patient survival across
+major solid tumours?"*
 
 ### Aims
 
-1.  *Tidy* raw TCGA clinical and RPPA data into one analysis-ready
+1.  **Tidy** raw TCGA clinical and RPPA data into one analysis-ready
     dataset
-2.  *Describe* the cohort, its 3-year outcome, and how death rates
+2.  **Describe** the cohort, its 3-year outcome, and how death rates
     differ between cancer types and age groups
-3.  *Explore* overall protein variation with PCA and check whether
+3.  **Explore** overall protein variation with PCA and check whether
     patients who died separate from those who survived
-4.  *Screen* all proteins for association with survival status using
+4.  **Screen** all proteins for association with survival status using
     cancer-stratified z-scores, t-tests and logistic regression with
     multiple-testing correction
+
+## Why this dataset?
 
 
 ------------------------------------------------------------------------
@@ -112,10 +114,8 @@ knitr::include_graphics("../results/04_proteinexpression_survival.png")
 
 ## Slide 8: Results - Volcano plot
 
-:::: {.columns}
-
+::::: columns
 ::: {.column width="65%"}
-
 ```{r}
 #| label: fig-volcano
 #| echo: false
@@ -125,18 +125,23 @@ knitr::include_graphics("../results/04_proteinexpression_survival.png")
 knitr::include_graphics("../results/05_volcano.png")
 ```
 :::
-::: {.column width="35%"}
 
+::: {.column width="35%"}
 #### Key Findings
-By performing Welch t-test, we compared the expression z-scores between Alive and Dead patients and found statistically significant proteins (FDR < 0.05), which are either Upregulated (red) or Downregulated (red) in patients who died.
+
+By performing Welch t-test, we compared the expression z-scores between
+Alive and Dead patients and found statistically significant proteins
+(FDR \< 0.05), which are either Upregulated (red) or Downregulated (red)
+in patients who died.
 :::
-::::
+:::::
+
 ------------------------------------------------------------------------
 
 ## Slide 9: Results - Final something
-:::: {.columns}
-::: {.column width="65%"}
 
+::::: columns
+::: {.column width="65%"}
 ```{r}
 #| label: fig-heatmap
 #| echo: false
@@ -145,18 +150,22 @@ By performing Welch t-test, we compared the expression z-scores between Alive an
 
 knitr::include_graphics("../results/05_heatmap.png")
 ```
-
 :::
+
 ::: {.column width="35%"}
-
 #### Key findings
-Significance (p<0.05, *) concentrates in KIRC, KIRP and (LGG), reflecting strong dependency on expression of the top proteins chosen by us.
 
+Significance (p\<0.05, \*) concentrates in KIRC, KIRP and (LGG),
+reflecting strong dependency on expression of the top proteins chosen by
+us.
 :::
-::::
+:::::
+
 ------------------------------------------------------------------------
 
 ## Slide 10: Discussion - Biological insights, Limitations, and Conclusions
-We could look at all the statistically significant proteins, not only the top ones.
+
+We could look at all the statistically significant proteins, not only
+the top ones.
 
 ### Methodological Strengths & Limitations
