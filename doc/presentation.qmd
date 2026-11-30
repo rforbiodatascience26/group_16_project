@@ -6,7 +6,7 @@ format: html
 ---
 title: "Proteomic Determinants of Cancer Survival"
 subtitle: "A Pan-Cancer Analysis of TCGA RPPA Proteomics"
-author: "Group XX (Student IDs: s, s, s, s, s225003)"
+author: "Group 16 (Student IDs: s, s, s, s253454, s225003)"
 date: "2026-12-01"
 format:
   revealjs:
@@ -21,23 +21,36 @@ editor:
     wrap: 72
 ---
 
-## Slide 1: Introduction - Biological Background
+## Introduction: Why study proteins?
 
-
+-   **Proteins do the work in our cells.** They control most cancer pathways such as growth, survival and invasion.
+-   Protein levels and their activation states (e.g. phosphorylation), which makes them closer to the tumour's actual behaviour than mRNA
+-   **RPPA measures them at scale:** Reverse Phase Protein Array is an antibody-based method that measures around 250 proteins and phosphoproteins in each tumour sample.
+-   **TCGA links proteins to outcomes:** the Pan-Cancer Atlas combines RPPA profiles with clinical follow-up for thousands of patients across many cancer types
+-   **Why it matters:** survival-associated proteins are candidate prognostic biomarkers and potential drug targets
 
 ------------------------------------------------------------------------
 
 ## Slide 2: Introduction - Research Question & Aims
 
-### Core Research Question
+### Research question
 
-> *"How is cancer-stratified protein expression linked to patient survival across major solid tumors?"*
+> *"How is protein expression linked to patient survival across major
+> solid tumours?"*
 
-### Project Aims
+### Aims
 
-1.  **Data Tidying**: Reshape and eliminate missingness across 217 proteins.
-2.  **Stratification**: Eliminate tissue lineage bias using cancer Z-scores.
-3.  **Unsupervised Exploration**: Dimensionality reduction via PCA.
+1.  **Tidy** raw TCGA clinical and RPPA data into one analysis-ready
+    dataset
+2.  **Describe** the cohort, its 3-year outcome, and how death rates
+    differ between cancer types and age groups
+3.  **Explore** overall protein variation with PCA and check whether
+    patients who died separate from those who survived
+4.  **Screen** all proteins for association with survival status using
+    cancer-stratified z-scores, t-tests and logistic regression with
+    multiple-testing correction
+
+##Why this dataset?
 
 ------------------------------------------------------------------------
 
@@ -57,11 +70,11 @@ editor:
 ## Slide 4: Materials & Methods - Statistical Modeling
 
 ### Unsupervised & Supervised Modeling
-* Unsupervised PCA: Evaluated global proteomic variance across z scored features to test for tissue vs. survival clustering (`prcomp`+ `broom::tidy`)
-* parallel logistic regression: Fit 217 univariate logistic models testing protein z scores against patient mortality: $$\text{logit}(P(\text{Deceased})) = \beta_0 + \beta_1 \cdot \text(z score)_{\text(protein)}$$
-* Functional programming: Nested Tidyverse architecture (`group_by(protein)`) $\rightarrow$ `nest()` $\rightarrow$ `purrr::map(glm)` $\rightarrow$ `broom::tidy(conf.method = "wald")`)
-* FDR control: Applied Benjamin-Hochberg adjustment to control for 217 parallel hypothesis test ($q < 0.05$)
 
+-   Unsupervised PCA: Evaluated global proteomic variance across z scored features to test for tissue vs. survival clustering (`prcomp`+ `broom::tidy`)
+-   parallel logistic regression: Fit 217 univariate logistic models testing protein z scores against patient mortality: $$\text{logit}(P(\text{Deceased})) = \beta_0 + \beta_1 \cdot \text(z score)_{\text(protein)}$$
+-   Functional programming: Nested Tidyverse architecture (`group_by(protein)`) $\rightarrow$ `nest()` $\rightarrow$ `purrr::map(glm)` $\rightarrow$ `broom::tidy(conf.method = "wald")`)
+-   FDR control: Applied Benjamin-Hochberg adjustment to control for 217 parallel hypothesis test ($q < 0.05$)
 
 ```{r}
 #| label: setup
