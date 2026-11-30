@@ -16,34 +16,50 @@ editor:
     wrap: 72
 ---
 
-## Slide 1: Introduction - Biological Background
+## Introduction: Why study proteins?
 
-
+-   *Proteins do the work in our cells.* They control most cancer
+    pathways such as growth, survival and invasion.
+-   Protein levels and their activation states (e.g. phosphorylation),
+    which makes them closer to the tumour's actual behaviour than mRNA
+-   *RPPA measures them at scale.* Reverse Phase Protein Array is an
+    antibody-based method that measures around 250 proteins and
+    phosphoproteins in each tumour sample.
+    -   *TCGA links proteins to outcomes* the Pan-Cancer Atlas combines
+        RPPA profiles with clinical follow-up for thousands of patients
+        across many cancer types
+-   *Why it matters:* survival-associated proteins are candidate
+    prognostic biomarkers and potential drug targets
 
 ------------------------------------------------------------------------
 
 ## Slide 2: Introduction - Research Question & Aims
 
-### Core Research Question
+### Research Question
 
-> *"How is cancer-stratified protein expression linked to patient survival across major solid tumors?"*
+> *"How is cancer-stratified protein expression linked to patient
+> survival across major solid tumors?"*
 
-### Project Aims
+### Aims
 
-1.  **Data Tidying**: Reshape and eliminate missingness across 217 proteins.
-2.  **Stratification**: Eliminate tissue lineage bias using cancer Z-scores.
-3.  **Unsupervised Exploration**: Dimensionality reduction via PCA.
+1.  *Tidy* raw TCGA clinical and RPPA data into one analysis-ready
+    dataset
+2.  *Describe* the cohort, its 3-year outcome, and how death rates
+    differ between cancer types and age groups
+3.  *Explore* overall protein variation with PCA and check whether
+    patients who died separate from those who survived
+4.  *Screen* all proteins for association with survival status using
+    cancer-stratified z-scores, t-tests and logistic regression with
+    multiple-testing correction
+
 
 ------------------------------------------------------------------------
 
 ## Slide 3: Materials & Methods - Data Journey and chohort selection
 
-
-
 ------------------------------------------------------------------------
 
 ## Slide 4: Materials & Methods - 04 & 05
-
 
 ```{r}
 #| label: setup
@@ -70,9 +86,6 @@ Top candidate
 
 ## Slide 7: Results - PCA
 
-
-
-
 ------------------------------------------------------------------------
 
 ## Slide 8: Results - Volcano plot
@@ -87,7 +100,6 @@ Volcano Plot: Proteome-Wide Associations
 
 knitr::include_graphics("../results/05_volcano.png")
 ```
-
 
 ------------------------------------------------------------------------
 
