@@ -72,6 +72,14 @@ patients_outcome <- dat_desc |>
   theme(legend.position = "bottom")
 
 patients_outcome
+
+ggsave(
+  filename = "../results/04_cancertype_3yearoutcome.png",
+  plot = last_plot(),
+  width = 8,
+  height = 6,
+  dpi = 300
+)
 ```
 
 ## 3-year death rate per cancer type
@@ -99,6 +107,13 @@ dat_desc |>
        x = "Cancer type",
        y = "Died within 3 years (%)") +
   theme_bw()
+ggsave(
+  filename = "../results/04_cancertype_3yearsurvival.png",
+  plot = last_plot(),
+  width = 8,
+  height = 6,
+  dpi = 300
+)
 ```
 
 ## 3-year death rate per age group
@@ -132,6 +147,14 @@ dat_aug |>
     fill = "Outcome"
   ) +
   theme_bw()
+
+ggsave(
+  filename = "../results/04_3year_survival_agegroup.png",
+  plot = last_plot(),
+  width = 8,
+  height = 6,
+  dpi = 300
+)
 ```
 
 ```{r}
@@ -186,6 +209,14 @@ dat_aug |>
   ) +
   theme_bw() +
   theme(legend.position = "bottom")
+
+ggsave(
+  filename = "../results/04_cancertype_survirval_patients.png",
+  plot = last_plot(),
+  width = 8,
+  height = 6,
+  dpi = 300
+)
 ```
 
 ```{r}
@@ -211,6 +242,14 @@ dat_aug |>
   ) +
   theme_bw() +
   theme(axis.text.x = element_text(angle = 45, hjust = 1))
+
+ggsave(
+  filename = "../results/04_cancertypes_survival.png",
+  plot = last_plot(),
+  width = 8,
+  height = 6,
+  dpi = 300
+)
 
 ```
 
@@ -262,6 +301,14 @@ dat_aug |>
   theme_bw() +
   theme(legend.position = "bottom")
 
+ggsave(
+  filename = "../results/04_proteinexpression_survival.png",
+  plot = last_plot(),
+  width = 8,
+  height = 6,
+  dpi = 300
+)
+
 ```
 
 ### Gender and survirval
@@ -296,6 +343,14 @@ dat_aug |>
     )
   ) +
   geom_boxplot()
+
+ggsave(
+  filename = "../results/04_gender_survival.png",
+  plot = last_plot(),
+  width = 8,
+  height = 6,
+  dpi = 300
+)
 ```
 
 ```{r}
@@ -330,6 +385,14 @@ dat_aug |>
     )
   ) +
   geom_boxplot()
+
+ggsave(
+  filename = "../results/04_gender_significant_survival.png",
+  plot = last_plot(),
+  width = 8,
+  height = 6,
+  dpi = 300
+)
 
 ```
 
@@ -400,6 +463,14 @@ dat_aug |>
   geom_smooth(method = 'lm') +
   facet_wrap(~ cancer_type)
 
+ggsave(
+  filename = "../results/04_diagnosis_age_survirval.png",
+  plot = last_plot(),
+  width = 8,
+  height = 6,
+  dpi = 300
+)
+
 ```
 
 ### Race and Survirval
@@ -453,6 +524,14 @@ dat_aug |>
   theme_minimal() +
   theme(legend.position = "none")
 
+ggsave(
+  filename = "../results/04_race_survirval.png",
+  plot = last_plot(),
+  width = 8,
+  height = 6,
+  dpi = 300
+)
+
 ```
 
 ### Stage of tumor and survival
@@ -505,4 +584,12 @@ dat_aug |>
   coord_flip() +
   theme_minimal() +
   theme(legend.position = "none")
+
+ggsave(
+  filename = "../results/04_tumorstage_and_surviral.png",
+  plot = last_plot(),
+  width = 8,
+  height = 6,
+  dpi = 300
+)
 ```
