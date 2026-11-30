@@ -7,7 +7,7 @@ format: html
 
 Here we will be doing explorative data analysis on our master database (`03_dat_aug.tsv`) Too look deeper at "How protein expression is linked to cancer survival?" we are looking more closely at:
 
-1.  Cohort demographics: PAtient counts, age distrubution, and survival outcomes across cancer types
+1.  Cohort demographics: Patient counts, age distrubution, and survival outcomes across cancer types
 2.  Survival characteristics: Distrubution of overall survival duration (`os_years`) stratified by survival status (Alive vs. Dead)
 3.  Proteomic variations: Comparison if the standardized protein expression levels (the z-scores) across survival groups and tumor types.
 
@@ -25,7 +25,8 @@ library("tidyverse")
 dat_aug <- read_tsv("../data/03_dat_aug.tsv", show_col_types = FALSE)
 
 ```
-## Outcome labels 
+
+## Outcome labels
 
 We translate the 3-year outcome into readable labels. Patients lost to follow-up before 3 years are labelled as censored. Age groups and outcomes are converted to factors so they apperar in a logical order.
 
@@ -73,7 +74,8 @@ patients_outcome <- dat_desc |>
 patients_outcome
 ```
 
-## 3-year death rate per cancer type 
+## 3-year death rate per cancer type
+
 Death rates differ strongly between cancer types, so cancer type must be accounted for when relating proteins to survival. The numbers next to the bars show the number of deaths within 3 years.
 
 ```{r}
@@ -83,7 +85,7 @@ dat_desc |>
   drop_na(died_within_3y) |>
   group_by(cancer_type) |>
   summarise(n_died_3y = sum(died_within_3y == 1),
-            pct_died_3y = mean(died_within_3y) * 100) |>
+            pct_died_3y = mean(died_within_3y)  * 100) |>
   ggplot(aes(x = fct_reorder(cancer_type, pct_died_3y),
              y = pct_died_3y)) +
   geom_col(fill = "#D55E00") +
@@ -104,28 +106,44 @@ dat_desc |>
 Older patients are expected to die more often regardless of protein expression, so age should be considered.
 
 ```{r}
-#| label: plot-death-rate-age
-#| fig-width: 6
-#| fig-height: 4
+dat_aug |>
+  drop_na(age_group) |>
+  mutate(
+    outcome = case_when(
+      died_within_3y == 1 ~ "Deceased",
+      died_within_3y == 0 ~ "Survived",
+      TRUE ~ "Unknown"
+    )
+  ) |>
+  group_by(age_group, outcome) |>
+  summarise(n_patients = n(), .groups = "drop_last") |>
+  mutate(pct = n_patients / sum(n_patients) * 100) |>
+  ggplot(aes(x = age_group, y = pct, fill = outcome)) +
+  geom_col() +
+  scale_fill_manual(values = c(
+    "Deceased" = "#D55E00",
+    "Survived" = "#0072B2",
+    "Unknown" = "grey80"
+  )) +
+  labs(
+    title = "Three-year survival outcomes by age group",
+    x = "Age at diagnosis",
+    y = "Percentage of patients (%)",
+    fill = "Outcome"
+  ) +
+  theme_bw()
+```
 
+```{r}
 dat_desc |>
   drop_na(died_within_3y, age_group) |>
   group_by(age_group) |>
-  summarise(n_known = n(),
-            pct_died_3y = mean(died_within_3y) * 100) |>
-  ggplot(aes(x = age_group,
-             y = pct_died_3y)) +
-  geom_col(fill = "#D55E00") +
-  geom_text(aes(label = str_c("n = ", n_known)),
-            vjust = -0.5,
-            size = 3) +
-  scale_y_continuous(expand = expansion(mult = c(0, 0.1))) +
-  labs(title = "Share of patients who died within 3 years by age group",
-       x = "Age at diagnosis",
-       y = "Died within 3 years (%)") +
-  theme_bw()
+  summarise(
+    total_patients = n(),
+    n_died = sum(died_within_3y == 1),
+    pct_died_3y = (n_died / total_patients) * 100
+  )
 ```
- 
 
 ```{r}
 #| label: Summary-table-demographics
@@ -299,7 +317,7 @@ p_values <- dat_aug |>
   ) 
   
 significant <- p_values |>
-  filter(p_adjusted < 0.05)
+  filter(p_value < 0.05)
 
 #plot significant cancertype, of survirval years and gender
 dat_aug |>
@@ -313,6 +331,14 @@ dat_aug |>
   ) +
   geom_boxplot()
 
+```
+
+```{r}
+p_values |>
+  summarise(
+    before_correction = sum(p_value < 0.05, na.rm = TRUE),
+    after_correction = sum(p_adjusted < 0.05, na.rm = TRUE)
+  )
 ```
 
 ### Age at diagnosis and survival
