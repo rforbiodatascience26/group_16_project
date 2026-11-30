@@ -56,9 +56,27 @@ editor:
 
 ------------------------------------------------------------------------
 
-## Slide 3: Materials & Methods - Data Journey and chohort selection
+## Slide 3: Materials & Methods - Data Journey and cohort selection {.smaller}
 
-------------------------------------------------------------------------
+### Tidy pipeline architecture
+
+```{r}
+#| label: Flowchart
+#| echo: false
+#| fig-align: center
+#| out-width: "85%"
+
+knitr::include_graphics("../results/FlowChart.png")
+
+```
+
+-   01_load: ingest raw TCGA clinical survival data and the RPPA matrix.
+-   02_clean: keep primary tumor barcodes (-01), drop sparse proteins
+    (\>10% NA), and merge clinical + proteomic profiles (N = 7,172).
+-   03_augment: group by cancer_type and compute Z-scores,
+    $Z = \frac{x - \mu}{\sigma}$, to control for baseline tissue
+    differences.
+    ------------------------------------------------------------------------
 
 ## Slide 4: Materials & Methods - 04_describe & 05_analysis
 
@@ -75,20 +93,22 @@ editor:
 ::: {.column width="55%"}
 #### 05_analysis
 
--   **Unsupervised PCA**: Evaluated if overall protein variation seperates survivors from deceased patients
--   **Welch t-test**: Proteome-wide screening across 216 proteins ($q < 0.05$ BH FDR)
+-   **Unsupervised PCA**: Evaluated if overall protein variation
+    seperates survivors from deceased patients
+-   **Welch t-test**: Proteome-wide screening across 216 proteins
+    ($q < 0.05$ BH FDR)
 -   **Forest plot**: Showed the 16 largest effect sizes (with 95% CIs)
--   **Per-cancer Logistic Regression**: Evaluated top proteins across individual cancer types $\rightarrow$ Heatmap of Log Odds Ratios
+-   **Per-cancer Logistic Regression**: Evaluated top proteins across
+    individual cancer types $\rightarrow$ Heatmap of Log Odds Ratios
 :::
 :::::
-
-
 
 ------------------------------------------------------------------------
 
 ## Slide 5: Describe
 
-Patient 3 year outcome for different cancer types and how stage of tumor is correlated to survival
+Patient 3 year outcome for different cancer types and how stage of tumor
+is correlated to survival
 
 ```{r}
 #| label: fig-patient-survival
@@ -118,11 +138,24 @@ How protein expression is related to survival
 knitr::include_graphics("../results/04_proteinexpression_survival.png")
 ```
 
-------------------------------------------------------------------------
-
 ## Slide 7: Results - PCA
 
-------------------------------------------------------------------------
+### Global Proteomic Landscape (PCA)
+
+```{r}
+#| label: fig-protein-survival
+#| echo: false
+#| fig-align: center
+#| out-width: "85%"
+
+knitr::include_graphics("../results/05_pca_scores.png")
+```
+
+-   Global overlap: living and deceased patients overlap in PC1-PC2
+    space.
+-   Key takeaway: survival status is not separated by the dominant axes
+    of proteomic variation, so any survival signal must be subtler than
+    the global structure.
 
 ## Slide 8: Results - Volcano plot
 
@@ -193,18 +226,19 @@ us.
 -   Observational data shows statistical association, not direct
     causation
 -   Targeted RPPA panel (\~250 proteins) rather than whole proteome
--   Primary screening used binary vital status without adjusting for age or stage
-
+-   Primary screening used binary vital status without adjusting for age
+    or stage
 :::
 
 ::: {.column width="33%"}
 #### Conclusions
 
-- Within-cancer Z-scores effectivly eliminate tissue lineage bias to isolate survival associated signals
-- Signal is detectebal within specific cancer cohorts (e.g., KIRC, KIRP,
-    LGG (exploratory))
-- Top candidates serve as hypotheses for future validation
--   **Next steps**: Independent cohort validation and pathway enrichment analysis (GSEA)
+-   Within-cancer Z-scores effectivly eliminate tissue lineage bias to
+    isolate survival associated signals
+-   Signal is detectebal within specific cancer cohorts (e.g., KIRC,
+    KIRP, LGG (exploratory))
+-   Top candidates serve as hypotheses for future validation
+-   **Next steps**: Independent cohort validation and pathway enrichment
+    analysis (GSEA)
 :::
 ::::::
-
