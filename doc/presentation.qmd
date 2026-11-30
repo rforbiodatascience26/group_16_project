@@ -72,15 +72,37 @@ library("knitr")
 
 ------------------------------------------------------------------------
 
-## Slide 5: 04
+## Slide 5: Describe
 
-Patient 3 year outcome + Tumor survival
+Patient 3 year outcome for different cancer types and how stage of tumor is correlated to survival
+
+```{r}
+#| label: fig-patient-survival
+#| echo: false
+#| fig-align: center
+#| layout-ncol: 2
+#| out-width: "100%"
+
+knitr::include_graphics(c(
+  "../results/04_cancertype_3yearoutcome.png",
+  "../results/04_tumorstage_and_surviral.png"
+))
+```
 
 ------------------------------------------------------------------------
 
-## Slide 6: 04
+## Slide 6: Describe
 
-Top candidate
+How protein expression is related to survival
+
+```{r}
+#| label: fig-protein-survival
+#| echo: false
+#| fig-align: center
+#| out-width: "85%"
+
+knitr::include_graphics("../results/04_proteinexpression_survival.png")
+```
 
 ------------------------------------------------------------------------
 
