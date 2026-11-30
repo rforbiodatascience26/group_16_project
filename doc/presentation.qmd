@@ -60,16 +60,29 @@ editor:
 
 ------------------------------------------------------------------------
 
-## Slide 4: Materials & Methods - 04 & 05
+## Slide 4: Materials & Methods - 04_describe & 05_analysis
 
-```{r}
-#| label: setup
-#| message: false
-#| warning: false
+::::: columns
+::: {.column width="45%"}
+#### 04_describe
 
-library("tidyverse")
-library("knitr")
-```
+-   Cohort demographics and baseline mortality across 21 cancer types
+-   Cancer z-scores: Standardized within cohorts to remove tissue
+    lineage bias
+-   Explorative screening top candidate proteins vs. survival status
+:::
+
+::: {.column width="55%"}
+#### 05_analysis
+
+-   **Unsupervised PCA**: Evaluated if overall protein variation seperates survivors from deceased patients
+-   **Welch t-test**: Proteome-wide screening across 216 proteins ($q < 0.05$ BH FDR)
+-   **Forest plot**: Showed the 16 largest effect sizes (with 95% CIs)
+-   **Per-cancer Logistic Regression**: Evaluated top proteins across individual cancer types $\rightarrow$ Heatmap of Log Odds Ratios
+:::
+:::::
+
+
 
 ------------------------------------------------------------------------
 
@@ -137,7 +150,7 @@ in patients who died.
 
 ------------------------------------------------------------------------
 
-## Slide 9: Results - Final something
+## Slide 9: Results
 
 ::::: columns
 ::: {.column width="65%"}
@@ -164,7 +177,34 @@ us.
 
 ## Slide 10: Discussion - Biological insights, Limitations, and Conclusions
 
-We could look at all the statistically significant proteins, not only
-the top ones.
+:::::: columns
+::: {.column width="34%"}
+#### Biological Insights
 
-### Methodological Strengths & Limitations
+-   **Higher in deceased:** PAI1, EGFR, CYCLIN B1, IGFBP2, TFRC, NDRG1
+    $\rightarrow$ Roles in invasion, growth, proliferation and hypoxia
+-   **Higher in survivors:** ERα, GATA3, AR, BCL2, E-cadherin, Claudin-7
+    $\rightarrow$ Differentiated epithelial / hormone-driven tumors
+:::
+
+::: {.column width="33%"}
+#### Limitations
+
+-   Observational data shows statistical association, not direct
+    causation
+-   Targeted RPPA panel (\~250 proteins) rather than whole proteome
+-   Primary screening used binary vital status without adjusting for age or stage
+
+:::
+
+::: {.column width="33%"}
+#### Conclusions
+
+- Within-cancer Z-scores effectivly eliminate tissue lineage bias to isolate survival associated signals
+- Signal is detectebal within specific cancer cohorts (e.g., KIRC, KIRP,
+    LGG (exploratory))
+- Top candidates serve as hypotheses for future validation
+-   **Next steps**: Independent cohort validation and pathway enrichment analysis (GSEA)
+:::
+::::::
+
