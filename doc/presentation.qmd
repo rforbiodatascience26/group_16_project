@@ -1,12 +1,7 @@
 ---
-title: "presentation"
-format: html
----
-
----
 title: "Proteomic Determinants of Cancer Survival"
 subtitle: "A Pan-Cancer Analysis of TCGA RPPA Proteomics"
-author: "Group 16 (Student IDs: s, s, s, s253454, s225003)"
+author: "Group XX (Student IDs: s, s, s, s, s225003)"
 date: "2026-12-01"
 format:
   revealjs:
@@ -23,58 +18,48 @@ editor:
 
 ## Introduction: Why study proteins?
 
--   **Proteins do the work in our cells.** They control most cancer pathways such as growth, survival and invasion.
--   Protein levels and their activation states (e.g. phosphorylation), which makes them closer to the tumour's actual behaviour than mRNA
--   **RPPA measures them at scale:** Reverse Phase Protein Array is an antibody-based method that measures around 250 proteins and phosphoproteins in each tumour sample.
--   **TCGA links proteins to outcomes:** the Pan-Cancer Atlas combines RPPA profiles with clinical follow-up for thousands of patients across many cancer types
--   **Why it matters:** survival-associated proteins are candidate prognostic biomarkers and potential drug targets
+-   *Proteins do the work in our cells.* They control most cancer
+    pathways such as growth, survival and invasion.
+-   Protein levels and their activation states (e.g. phosphorylation),
+    which makes them closer to the tumour's actual behaviour than mRNA
+-   *RPPA measures them at scale.* Reverse Phase Protein Array is an
+    antibody-based method that measures around 250 proteins and
+    phosphoproteins in each tumour sample.
+    -   *TCGA links proteins to outcomes* the Pan-Cancer Atlas combines
+        RPPA profiles with clinical follow-up for thousands of patients
+        across many cancer types
+-   *Why it matters:* survival-associated proteins are candidate
+    prognostic biomarkers and potential drug targets
 
 ------------------------------------------------------------------------
 
-## Slide 2: Research Question & Aims
+## Slide 2: Introduction - Research Question & Aims
 
-### Research question
+### Research Question
 
-> *"How is protein expression linked to patient survival across major
-> solid tumours?"*
+> *"How is cancer-stratified protein expression linked to patient
+> survival across major solid tumors?"*
 
 ### Aims
 
-1.  **Tidy** raw TCGA clinical and RPPA data into one analysis-ready
+1.  *Tidy* raw TCGA clinical and RPPA data into one analysis-ready
     dataset
-2.  **Describe** the cohort, its 3-year outcome, and how death rates
+2.  *Describe* the cohort, its 3-year outcome, and how death rates
     differ between cancer types and age groups
-3.  **Explore** overall protein variation with PCA and check whether
+3.  *Explore* overall protein variation with PCA and check whether
     patients who died separate from those who survived
-4.  **Screen** all proteins for association with survival status using
+4.  *Screen* all proteins for association with survival status using
     cancer-stratified z-scores, t-tests and logistic regression with
     multiple-testing correction
 
-##Why this dataset?
 
 ------------------------------------------------------------------------
 
 ## Slide 3: Materials & Methods - Data Journey and chohort selection
 
-### Pipeline
-
--   Data sources: Programmatically ingested TCGA Pan-Cancer Atlas clinical and RPPA proteomic datasets from UCSC Xena Hubs (`01_load`)
--   Filtering and tidying: Retained primary solid tumors (barcode `-01`), dropped sparse proteins (\>10% missing), yielding 217 clean proteins (`02_clean`)
--   Cancer stratified z-scores: Calculated within cohort z scores ($Z = \frac{x - \mu}{\sigma}$) across 21 major cohorts ($N \ge 100$, $N = 6534$ patients) to eliminate tissue of origin confounding (`03_augment`)
--   Cohort rationale: Focused on overall `vital_status` ($N = 6509$) rather than 3-year mortality, which had 44% missingness (`04_describe`)
-
-\[Raw Xena Data\] ──\> \[Filter Primary Tumors\] ──\> \[Cancer Z-Scores\] ──\> \[Clean Master DB\]
-
 ------------------------------------------------------------------------
 
-## Slide 4: Materials & Methods - Statistical Modeling
-
-### Unsupervised & Supervised Modeling
-
--   Unsupervised PCA: Evaluated global proteomic variance across z scored features to test for tissue vs. survival clustering (`prcomp`+ `broom::tidy`)
--   parallel logistic regression: Fit 217 univariate logistic models testing protein z scores against patient mortality: $$\text{logit}(P(\text{Deceased})) = \beta_0 + \beta_1 \cdot \text(z score)_{\text(protein)}$$
--   Functional programming: Nested Tidyverse architecture (`group_by(protein)`) $\rightarrow$ `nest()` $\rightarrow$ `purrr::map(glm)` $\rightarrow$ `broom::tidy(conf.method = "wald")`)
--   FDR control: Applied Benjamin-Hochberg adjustment to control for 217 parallel hypothesis test ($q < 0.05$)
+## Slide 4: Materials & Methods - 04 & 05
 
 ```{r}
 #| label: setup
@@ -87,43 +72,27 @@ library("knitr")
 
 ------------------------------------------------------------------------
 
-## Slide 5: Results - Cohort Demographics
+## Slide 5: 04
 
-### Patient Sample Sizes Across Cancer Cohorts
-
-```{r}
-#| label: fig-cohort
-#| echo: false
-#| fig-align: center
-#| out-width: "85%"
-
-knitr::include_graphics("../results/05_pca_variance.png")
-```
-
-Dataset Scale: 7,172 patients spanning major solid tumor cohorts. Clinical Covariates: Evaluated baseline impacts of age, tumor stage, and gender on overall survival.
+Patient 3 year outcome + Tumor survival
 
 ------------------------------------------------------------------------
 
-## Slide 6: Results
+## Slide 6: 04
 
-### Global Proteomic Landscape (PCA)
-
-PCA Score Plot: PC1 vs PC2 by Survival Status
-
-```{r}
-#| label: fig-pca
-#| echo: false
-#| fig-align: center
-#| out-width: "85%"
-
-knitr::include_graphics("../results/05_pca_scores.png")
-```
+Top candidate
 
 ------------------------------------------------------------------------
 
-## Slide 7: Results - Differential Biomarker Discovery
+## Slide 7: Results - PCA
 
-Volcano Plot: Proteome-Wide Associations
+------------------------------------------------------------------------
+
+## Slide 8: Results - Volcano plot
+
+:::: {.columns}
+
+::: {.column width="65%"}
 
 ```{r}
 #| label: fig-volcano
@@ -133,30 +102,39 @@ Volcano Plot: Proteome-Wide Associations
 
 knitr::include_graphics("../results/05_volcano.png")
 ```
+:::
+::: {.column width="35%"}
 
-Significance Cutoff: Horizontal line indicates FDR $q = 0.05$.
-
+#### Key Findings
+By performing Welch t-test, we compared the expression z-scores between Alive and Dead patients and found statistically significant proteins (FDR < 0.05), which are either Upregulated (red) or Downregulated (red) in patients who died.
+:::
+::::
 ------------------------------------------------------------------------
 
-## Slide 8: Results - Consensus Survival
-
-MarkersForest Plot: Top Survival-Associated Candidates
+## Slide 9: Results - Final something
+:::: {.columns}
+::: {.column width="65%"}
 
 ```{r}
-#| label: fig-forest
+#| label: fig-heatmap
 #| echo: false
 #| fig-align: center
-#| out-width: "85%"
+#| out-height: "650px"
 
-knitr::include_graphics("../results/05_forest.png")
+knitr::include_graphics("../results/05_heatmap.png")
 ```
 
+:::
+::: {.column width="35%"}
+
+#### Key findings
+Significance (p<0.05, *) concentrates in KIRC, KIRP and (LGG), reflecting strong dependency on expression of the top proteins chosen by us.
+
+:::
+::::
 ------------------------------------------------------------------------
 
-## Slide 9: Discussion - Biological Insights
-
-------------------------------------------------------------------------
-
-## Slide 10: Discussion - Limitations & Conclusions
+## Slide 10: Discussion - Biological insights, Limitations, and Conclusions
+We could look at all the statistically significant proteins, not only the top ones.
 
 ### Methodological Strengths & Limitations
