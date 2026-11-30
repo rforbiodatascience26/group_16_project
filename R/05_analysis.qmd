@@ -13,11 +13,13 @@ We use three statistical methods:
 
 1. Unsupervised PCA (Principal Component Analysis): Evaluating whether overall proteomic profiles cluster according to survival status (`OS_status`) or cancer type (`cancer_type`).
 
-Two approaches of choosing the most significant proteins + Volcano Plots:
-2. Differential expression analysis with ttest: Modeling the association between all 217 proteins and survival, with correction for multiple testing (Benjamini-Hochberg FDR).
-3. Proteome-wide Logistic Regression (Purrr + Broom): Modeling the association between all 217 proteins and survival, with correction for multiple testing (Benjamini-Hochberg FDR).
+2. Differential expression analysis with ttest: Modeling the association between all 217 proteins and survival, with correction for multiple testing (Benjamini-Hochberg FDR) + Volcano plot
 
-4. Visualization of intersection of proteins between the above approaches: Forest Plot to highlight the most significant candidate proteins.
+3. Forest Plot to highlight the most significant candidate proteins.
+
+4. Visualising the boxplot showing different expression in top candidate proteins per cancer type
+
+5. Heatmap to compare Log Odds Ratio (obtained by fitting Logistic Regression) of death per protein against each cancer type.
 
 
 ```{r}
@@ -36,9 +38,16 @@ dat_aug <- read_tsv("../data/03_dat_aug.tsv", show_col_types = FALSE)
 ```
 
 ```{r}
-#we use this later to extract nly protein columns
+#we use this later to extract only protein columns
 clinical_cols <- c(
   "patient", "cancer_type", "os", "os_time", "died_within_3y", "race", "tumor_stage", "vital_status", "os_years", "age", "age_group", "gender"
+)
+
+# used for graphs
+reg_colors <- c(
+  "Upregulated"     = "firebrick",
+  "Downregulated"   = "steelblue",
+  "Not Significant" = "grey80"
 )
 ```
 
@@ -69,9 +78,9 @@ pca_var_graph <- pca_var |>
   ggplot(aes(x = as_factor(PC), y = percent * 100)) +
   geom_col(fill = "#2B5C8F", alpha = 0.85) +
   labs(
-    title = "Forklaret variance pr. hovedomponent (PCA)",
+    title = "Explained variance pr. principal components (PCA)",
     subtitle = "The first 10 PC for cancer stratified proteindata",
-    x = "Hovedkomponent",
+    x = "Principal components",
     y = "Explained variance %"
   ) +
   theme_bw()
@@ -119,30 +128,28 @@ protein_screen <- dat_aug |>
   group_by(protein) |>
   nest() |>
   mutate(
-    # Welch's two-sample t-test comparing z_score vs OS
     test_res = map(data, ~ t.test(z_score ~ os, data = .x) |> tidy())
   ) |>
   unnest(test_res) |>
   ungroup()
 
-
 ```
+
 
 ```{r}
 protein_screen <- protein_screen |> 
-  select(
+  transmute(
     protein,
-    mean_deceased = estimate1, 
-    mean_living = estimate2,
-    diff_z = estimate,       
-    p_value = p.value
-  ) |>
-  mutate(
-    # Adjust p-values for multiple testing
-    fdr = p.adjust(p_value, method = "BH"),
+    mean_living = estimate1, #OS = 0
+    mean_deceased = estimate2, #OS = 1
+    diff_z = -estimate, # we need to flip the sign in all of these, because t.test is calculating
+    conf_low = -conf.high, # everything for Living - Deceased and we want Living as the baseline
+    conf_high = -conf.low, # so we can say if 'protein is upregulated in Deceased relative to Living'
+    p_value = p.value,
+    fdr = p.adjust(p_value, method = "BH"), #adjust p-val for multiple testing
     regulation = case_when(
-      fdr < 0.05 & diff_z > 0 ~ "Upregulated in Deceased (OS=1)",
-      fdr < 0.05 & diff_z < 0 ~ "Downregulated in Deceased (OS=1)",
+      fdr < 0.05 & diff_z > 0 ~ "Upregulated",
+      fdr < 0.05 & diff_z < 0 ~ "Downregulated",
       TRUE ~ "Not Significant"
     )
   ) |>
@@ -151,184 +158,202 @@ protein_screen <- protein_screen |>
 
 
 ```{r}
+# top 16 candidate protein
 top_candidates <- protein_screen |>
-  filter(fdr < 0.05) |>
-  slice_max(abs(diff_z), n = 50)
+  filter(fdr < 0.05) |> #make sure they're statistically significant
+  slice_max(abs(diff_z), n = 16) #choose the ones with largest regulation difference
 
 print(top_candidates)
 ```
 
 
 ```{r}
-#| label: nested-logistic-models
-
-# Restructure data to long format using the exact same clinical_cols exclusion
-dat_long <- dat_aug |> 
-  pivot_longer(
-    cols = -all_of(clinical_cols),
-    names_to = "protein",
-    values_to = "z_score"
-  ) |> 
-  select(patient, cancer_type, os, protein, z_score)
-
-# Group by protein and nest data
-dat_nested <- dat_long |> 
-  group_by(protein) |> 
-  nest()
-
-# Fit logistic regression per protein (os is already 0/1)
-dat_models <- dat_nested |> 
-  mutate(
-    model = map(
-      data, 
-      ~ glm(os ~ z_score, family = binomial, data = .x)
-    ),
-    model_tidy = map(
-      model, 
-      ~ tidy(.x, exponentiate = TRUE, conf.int = TRUE)
-    )
-  )
-
-# Unnest models
-model_results <- dat_models |> 
-  unnest(model_tidy) |> 
-  filter(term == "z_score") |> #filder by slope
-  ungroup() |> 
-  mutate(
-    q_value = p.adjust(p.value, method = "BH"), #correct for multiple testing
-    is_significant = if_else(q_value < 0.05, 
-                             "Significant", 
-                             "Not significant"),
-    is_significant = as_factor(is_significant)
-  ) |> 
-  select(
-    protein, estimate, std.error, statistic, p.value, q_value, 
-    conf.low, conf.high, is_significant
-  ) |> 
-  arrange(q_value)
-```
-
-```{r}
-#| label: top10-proteins
-
-top_protein_table <- model_results |>
-  slice_head(n = 50)
-top_protein_table
-```
-
-```{r}
-#Intersection between the two methods
-shared_proteins <- intersect(
-  top_candidates |> pull(protein),
-  top_protein_table |> pull(protein)
-)
-
-length(shared_proteins)
-```
-
-
-```{r}
-#| label: volcano-plot-shared
+#| label: ttest-volcano-plot
 #| fig-width: 9
 #| fig-height: 6
 
-#only proteins in shared_proteins get colored as significant
-volcano_shared_df <- model_results |>
-  drop_na(q_value, estimate) |>
-  mutate(
-    log_or = log(estimate),
-    is_shared = protein %in% shared_proteins,
-    group = case_when(
-      is_shared & log_or > 0 ~ "Up in patients who died (Consensus)",
-      is_shared & log_or < 0 ~ "Up in patients who survived (Consensus)",
-      TRUE ~ "Not in consensus"
-    )
-  )
-
-# Select top 10 most significant consensus proteins to label
-top_labels_shared <- volcano_shared_df |>
-  filter(is_shared) |>
-  slice_min(q_value, n = 10)
-
-# Plot
-p_volcano_shared <- ggplot(volcano_shared_df, aes(x = log_or, y = -log10(q_value))) +
-  geom_point(aes(color = group), alpha = 0.8) +
+volcano <- protein_screen |>
+  drop_na(fdr, diff_z) |>
+  ggplot(aes(x = diff_z, y = -log10(fdr))) +
+  geom_point(aes(color = regulation), alpha = 0.8) +
   geom_vline(xintercept = 0, linetype = "dashed", color = "grey40") +
   geom_hline(yintercept = -log10(0.05), linetype = "dashed", color = "grey40") +
-  scale_color_manual(
-    name = NULL,
-    values = c(
-      "Up in patients who died (Consensus)"     = "firebrick",
-      "Up in patients who survived (Consensus)" = "steelblue",
-      "Not in consensus"                        = "grey80"
-    )
-  ) +
+  scale_color_manual(name = NULL, values = reg_colors) +
   geom_text(
-    data = top_labels_shared,
+    data = top_candidates, #label the top 16 candidates
     aes(label = protein),
     size = 3,
     vjust = -0.6,
     check_overlap = TRUE
   ) +
   annotate(
-    "text", x = max(volcano_shared_df$log_or), y = 0.3,
-    label = "Higher in patients who died \u2192", hjust = 1, size = 3,
+    "text", x = max(protein_screen$diff_z, na.rm = TRUE), y = 0.3,
+    label = "Higher in patients who died", hjust = 1, size = 3,
     fontface = "italic", color = "firebrick"
   ) +
   annotate(
-    "text", x = min(volcano_shared_df$log_or), y = 0.3,
-    label = "\u2190 Higher in patients who survived", hjust = 0, size = 3,
+    "text", x = min(protein_screen$diff_z, na.rm = TRUE), y = 0.3,
+    label = "Higher in patients who survived", hjust = 0, size = 3,
     fontface = "italic", color = "steelblue"
   ) +
   labs(
-    x = "Log(Odds Ratio) per Z-score increase",
+    x = "Difference in Mean Z-Score (Deceased - Living)",
     y = "-Log10 Adjusted P-value (FDR)",
-    title = "Volcano Plot: Consensus Survival-Associated Proteins",
-    subtitle = "Proteins significant (FDR < 0.05) in both Welch's t-test and Logistic Regression"
+    title = "Differential Protein Expression"
   ) +
   theme_minimal() +
   theme(legend.position = "bottom")
 
-p_volcano_shared
+volcano
 ```
 
 
 ```{r}
-#| label: forest-plot-shared
+#| label: forest-plot-protein-screen
 #| fig-width: 8
 #| fig-height: 6
 
-forest_graph <- model_results |>
-  filter(protein %in% shared_proteins) |>
-  slice_min(order_by = q_value, n = 15) |> #Proteins from the intersection with lowest FDR
-  mutate(
-    direction = if_else(estimate > 1, "Risk (OR > 1)", "Protective (OR < 1)")
-  ) |>
+forest_graph <- top_candidates |>
   ggplot(aes(
-    x = estimate,
-    y = fct_reorder(protein, estimate),
-    xmin = conf.low,
-    xmax = conf.high,
-    color = direction
+    x = diff_z,
+    y = fct_reorder(protein, diff_z),
+    xmin = conf_low,
+    xmax = conf_high,
+    color = regulation
   )) +
-  geom_vline(xintercept = 1, linetype = "dashed", color = "gray40") +
+  geom_vline(xintercept = 0, linetype = "dashed", color = "grey40") +
   geom_errorbar(height = 0.25, linewidth = 0.7) +
   geom_point(size = 2.5) +
-  scale_color_manual(values = c(
-    "Risk (OR > 1)"       = "#D55E00",
-    "Protective (OR < 1)" = "#0072B2"
-  )) +
+  scale_color_manual(name = NULL, values = reg_colors) +
   labs(
-    title = "Forest Plot: Top Consensus Survival-Associated Proteins",
-    subtitle = "Significant in both Welch's t-test and Logistic Regression (FDR < 0.05)",
-    x = "Odds Ratio (95% CI) per Z-score increase",
-    y = "Protein",
-    color = "Association"
+    title = "Top 16 Candidate Proteins by Welch's t-test",
+    subtitle = "Top candidate proteins by difference in epression z-score with 95% CI",
+    x = "Difference in Mean Z-Score (Deceased - Living)",
+    y = "Protein"
+  ) +
+  theme_minimal() +
+  theme(legend.position = "bottom")
+
+forest_graph
+```
+
+
+Box plot, more plots about gene vs cancers, slides 7-9
+
+```{r}
+# names of top 3 upregulated + top 3 downregulated (6 total) for other plots
+top6_names <- protein_screen |>
+  filter(fdr < 0.05) |>
+  group_by(regulation) |>
+  slice_max(order_by = abs(diff_z), n = 3) |>
+  ungroup() |>
+  arrange(desc(diff_z)) |> 
+  pull(protein)
+```
+
+
+```{r}
+#| label: boxplot-protein-screen
+#| fig-width: 9
+#| fig-height: 6
+
+boxplot <- dat_aug |>
+  select(patient, cancer_type, vital_status, all_of(top6_names)) |>
+  pivot_longer(
+    cols = all_of(top6_names),
+    names_to = "protein",
+    values_to = "z_score"
+  ) |>
+  mutate(protein = factor(protein, levels = top6_names)) |> # lock in order by desc(diff_z)
+  ggplot(aes(x = vital_status, y = z_score, fill = vital_status)) +
+  geom_boxplot(alpha = 0.75, outlier.alpha = 0.3, width = 0.6) +
+  geom_hline(yintercept = 0, linetype = "dashed", color = "grey40") +
+  facet_wrap(~ protein, scales = "free_y", ncol = 3) +
+  scale_fill_manual(
+    name = NULL,
+    values = c("Dead" = "firebrick", "Alive" = "steelblue")
+  ) +
+  labs(
+    title = "Expression of Top Survival-Associated Proteins by Vital Status",
+    subtitle = "Top 3 upregulated and top 3 downregulated hits from Welch's t-test (FDR < 0.05)",
+    x = "Vital Status",
+    y = "Cancer-Stratified Z-Score"
   ) +
   theme_bw() +
   theme(legend.position = "bottom")
 
-forest_graph
+boxplot
+```
+
+```{r}
+#| label: heatmap-logreg
+#| fig-width: 10
+#| fig-height: 7
+
+top16_names <- top_candidates |> 
+  pull(protein)
+
+#perform Logistic Regression
+cancer_logreg <- dat_aug |>
+  select(cancer_type, os, all_of(top16_names)) |>
+  pivot_longer(
+    cols = all_of(top16_names),
+    names_to = "protein",
+    values_to = "z_score"
+  ) |>
+  group_by(cancer_type, protein) |> # it will test each protein against each cancer type
+  nest() |>
+  mutate(
+    model_tidy = map(data, ~ glm(os ~ z_score, family = binomial, data = .x) |> tidy()) 
+  ) |>
+  unnest(model_tidy) |>
+  filter(term == "z_score") |> #log-odds of death
+  ungroup() |>
+  mutate(significant = if_else(p.value < 0.05, "*", "")) # to put a dot if the result is significant
+
+heatmap <- cancer_logreg |>
+  ggplot(aes(
+    x = cancer_type,
+    y = fct_reorder(protein, estimate, .fun = mean), #order by estimate (Log Odds Ratio)
+    fill = estimate
+  )) +
+  geom_tile(color = "white", linewidth = 0.4) + #make the tiles
+  geom_text(aes(label = significant), color = "black", size = 4, vjust = 0.75) +
+  scale_fill_gradient2(
+    low = "steelblue",
+    mid = "white",
+    high = "firebrick",
+    midpoint = 0,
+    limits = c(-1.5, 1.5),
+    oob = scales::squish #because some Log Odds Ratios are 'out of bounds' of the color scale
+                        # we don't want those tiles to turn grey
+  ) +
+  labs(
+    title = "Odds of Deth of Top Candidate Proteins",
+    subtitle = "Log Odds Ratio of mortality per Z-score increase within each cancer type",
+    x = "Cancer Type",
+    y = "Protein",
+    fill = "Log Odds Ratio"
+  ) +
+  theme_bw() +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1))
+
+heatmap
+```
+
+```{r}
+#| label: cohort-power
+
+cohort_power <- dat_aug |>
+  group_by(cancer_type) |>
+  summarise(
+    n_patients = n(),
+    n_deceased = sum(os == 1, na.rm = TRUE),
+    mortality_rate = round(mean(os == 1, na.rm = TRUE) * 100, 1)
+  ) |>
+  arrange(desc(n_deceased))
+
+print(cohort_power)
 ```
 
 ```{r}
@@ -338,10 +363,11 @@ dir.create("../results", showWarnings = FALSE, recursive = TRUE)
 
 ggsave(filename = "../results/05_pca_variance.png", plot = pca_var_graph)
 ggsave(filename = "../results/05_pca_scores.png", plot = pca_graph)
-ggsave(filename = "../results/05_volcano.png", plot = p_volcano_shared)
+ggsave(filename = "../results/05_volcano.png", plot = volcano)
 ggsave(filename = "../results/05_forest.png", plot = forest_graph)
+ggsave(filename = "../results/05_boxplot.png", plot = boxplot)
+ggsave(filename = "../results/05_heatmap.png", plot = heatmap)
 
-write_tsv(model_results, "../data/05_dat_analysis_results_log.tsv")
 write_tsv(protein_screen, "../data/05_dat_analysis_results_des.tsv")
 ```
 
