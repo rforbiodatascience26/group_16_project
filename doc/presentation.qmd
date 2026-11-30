@@ -6,7 +6,7 @@ format: html
 ---
 title: "Proteomic Determinants of Cancer Survival"
 subtitle: "A Pan-Cancer Analysis of TCGA RPPA Proteomics"
-author: "Group XX (Student IDs: sXXXXXX, sXXXXXX, sXXXXXX, sXXXXXX)"
+author: "Group XX (Student IDs: s, s, s, s, s225003)"
 date: "2026-12-01"
 format:
   revealjs:
