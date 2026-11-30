@@ -1,9 +1,4 @@
 ---
-title: "presentation"
-format: html
----
-
----
 title: "Proteomic Determinants of Cancer Survival"
 subtitle: "A Pan-Cancer Analysis of TCGA RPPA Proteomics"
 author: "Group XX (Student IDs: s, s, s, s, s225003)"
@@ -43,24 +38,11 @@ editor:
 
 ## Slide 3: Materials & Methods - Data Journey and chohort selection
 
-### Pipeline
 
--   Data sources: Programmatically ingested TCGA Pan-Cancer Atlas clinical and RPPA proteomic datasets from UCSC Xena Hubs (`01_load`)
--   Filtering and tidying: Retained primary solid tumors (barcode `-01`), dropped sparse proteins (\>10% missing), yielding 217 clean proteins (`02_clean`)
--   Cancer stratified z-scores: Calculated within cohort z scores ($Z = \frac{x - \mu}{\sigma}$) across 21 major cohorts ($N \ge 100$, $N = 6534$ patients) to eliminate tissue of origin confounding (`03_augment`)
--   Cohort rationale: Focused on overall `vital_status` ($N = 6509$) rather than 3-year mortality, which had 44% missingness (`04_describe`)
-
-\[Raw Xena Data\] ──\> \[Filter Primary Tumors\] ──\> \[Cancer Z-Scores\] ──\> \[Clean Master DB\]
 
 ------------------------------------------------------------------------
 
-## Slide 4: Materials & Methods - Statistical Modeling
-
-### Unsupervised & Supervised Modeling
-* Unsupervised PCA: Evaluated global proteomic variance across z scored features to test for tissue vs. survival clustering (`prcomp`+ `broom::tidy`)
-* parallel logistic regression: Fit 217 univariate logistic models testing protein z scores against patient mortality: $$\text{logit}(P(\text{Deceased})) = \beta_0 + \beta_1 \cdot \text(z score)_{\text(protein)}$$
-* Functional programming: Nested Tidyverse architecture (`group_by(protein)`) $\rightarrow$ `nest()` $\rightarrow$ `purrr::map(glm)` $\rightarrow$ `broom::tidy(conf.method = "wald")`)
-* FDR control: Applied Benjamin-Hochberg adjustment to control for 217 parallel hypothesis test ($q < 0.05$)
+## Slide 4: Materials & Methods - 04 & 05
 
 
 ```{r}
@@ -74,41 +56,26 @@ library("knitr")
 
 ------------------------------------------------------------------------
 
-## Slide 5: Results - Cohort Demographics
+## Slide 5: 04
 
-### Patient Sample Sizes Across Cancer Cohorts
-
-```{r}
-#| label: fig-cohort
-#| echo: false
-#| fig-align: center
-#| out-width: "85%"
-
-knitr::include_graphics("../results/05_pca_variance.png")
-```
-
-Dataset Scale: 7,172 patients spanning major solid tumor cohorts. Clinical Covariates: Evaluated baseline impacts of age, tumor stage, and gender on overall survival.
+Patient 3 year outcome + Tumor survival
 
 ------------------------------------------------------------------------
 
-## Slide 6: Results
+## Slide 6: 04
 
-### Global Proteomic Landscape (PCA)
-
-PCA Score Plot: PC1 vs PC2 by Survival Status
-
-```{r}
-#| label: fig-pca
-#| echo: false
-#| fig-align: center
-#| out-width: "85%"
-
-knitr::include_graphics("../results/05_pca_scores.png")
-```
+Top candidate
 
 ------------------------------------------------------------------------
 
-## Slide 7: Results - Differential Biomarker Discovery
+## Slide 7: Results - PCA
+
+
+
+
+------------------------------------------------------------------------
+
+## Slide 8: Results - Volcano plot
 
 Volcano Plot: Proteome-Wide Associations
 
@@ -121,29 +88,13 @@ Volcano Plot: Proteome-Wide Associations
 knitr::include_graphics("../results/05_volcano.png")
 ```
 
-Significance Cutoff: Horizontal line indicates FDR $q = 0.05$.
 
 ------------------------------------------------------------------------
 
-## Slide 8: Results - Consensus Survival
-
-MarkersForest Plot: Top Survival-Associated Candidates
-
-```{r}
-#| label: fig-forest
-#| echo: false
-#| fig-align: center
-#| out-width: "85%"
-
-knitr::include_graphics("../results/05_forest.png")
-```
+## Slide 9: Results - Final something
 
 ------------------------------------------------------------------------
 
-## Slide 9: Discussion - Biological Insights
-
-------------------------------------------------------------------------
-
-## Slide 10: Discussion - Limitations & Conclusions
+## Slide 10: Discussion - Biological insights, Limitations, and Conclusions
 
 ### Methodological Strengths & Limitations
