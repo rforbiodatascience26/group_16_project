@@ -1,0 +1,149 @@
+---
+title: "presentation"
+format: html
+---
+
+---
+title: "Proteomic Determinants of Cancer Survival"
+subtitle: "A Pan-Cancer Analysis of TCGA RPPA Proteomics"
+author: "Group XX (Student IDs: sXXXXXX, sXXXXXX, sXXXXXX, sXXXXXX)"
+date: "2026-12-01"
+format:
+  revealjs:
+    theme: default
+    slide-number: true
+    embed-resources: true
+    transition: slide
+    width: 1280
+    height: 720
+editor: 
+  markdown: 
+    wrap: 72
+---
+
+## Slide 1: Introduction - Biological Background
+
+
+
+------------------------------------------------------------------------
+
+## Slide 2: Introduction - Research Question & Aims
+
+### Core Research Question
+
+> *"How is cancer-stratified protein expression linked to patient survival across major solid tumors?"*
+
+### Project Aims
+
+1.  **Data Tidying**: Reshape and eliminate missingness across 217 proteins.
+2.  **Stratification**: Eliminate tissue lineage bias using cancer Z-scores.
+3.  **Unsupervised Exploration**: Dimensionality reduction via PCA.
+
+------------------------------------------------------------------------
+
+## Slide 3: Materials & Methods - Data Journey and chohort selection
+
+### Pipeline
+
+-   Data sources: Programmatically ingested TCGA Pan-Cancer Atlas clinical and RPPA proteomic datasets from UCSC Xena Hubs (`01_load`)
+-   Filtering and tidying: Retained primary solid tumors (barcode `-01`), dropped sparse proteins (\>10% missing), yielding 217 clean proteins (`02_clean`)
+-   Cancer stratified z-scores: Calculated within cohort z scores ($Z = \frac{x - \mu}{\sigma}$) across 21 major cohorts ($N \ge 100$, $N = 6534$ patients) to eliminate tissue of origin confounding (`03_augment`)
+-   Cohort rationale: Focused on overall `vital_status` ($N = 6509$) rather than 3-year mortality, which had 44% missingness (`04_describe`)
+
+\[Raw Xena Data\] ──\> \[Filter Primary Tumors\] ──\> \[Cancer Z-Scores\] ──\> \[Clean Master DB\]
+
+------------------------------------------------------------------------
+
+## Slide 4: Materials & Methods - Statistical Modeling
+
+### Unsupervised & Supervised Modeling
+* Unsupervised PCA: Evaluated global proteomic variance across z scored features to test for tissue vs. survival clustering (`prcomp`+ `broom::tidy`)
+* parallel logistic regression: Fit 217 univariate logistic models testing protein z scores against patient mortality: $$\text{logit}(P(\text{Deceased})) = \beta_0 + \beta_1 \cdot \text(z score)_{\text(protein)}$$
+* Functional programming: Nested Tidyverse architecture (`group_by(protein)`) $\rightarrow$ `nest()` $\rightarrow$ `purrr::map(glm)` $\rightarrow$ `broom::tidy(conf.method = "wald")`)
+* FDR control: Applied Benjamin-Hochberg adjustment to control for 217 parallel hypothesis test ($q < 0.05$)
+
+
+```{r}
+#| label: setup
+#| message: false
+#| warning: false
+
+library("tidyverse")
+library("knitr")
+```
+
+------------------------------------------------------------------------
+
+## Slide 5: Results - Cohort Demographics
+
+### Patient Sample Sizes Across Cancer Cohorts
+
+```{r}
+#| label: fig-cohort
+#| echo: false
+#| fig-align: center
+#| out-width: "85%"
+
+knitr::include_graphics("../results/05_pca_variance.png")
+```
+
+Dataset Scale: 7,172 patients spanning major solid tumor cohorts. Clinical Covariates: Evaluated baseline impacts of age, tumor stage, and gender on overall survival.
+
+------------------------------------------------------------------------
+
+## Slide 6: Results
+
+### Global Proteomic Landscape (PCA)
+
+PCA Score Plot: PC1 vs PC2 by Survival Status
+
+```{r}
+#| label: fig-pca
+#| echo: false
+#| fig-align: center
+#| out-width: "85%"
+
+knitr::include_graphics("../results/05_pca_scores.png")
+```
+
+------------------------------------------------------------------------
+
+## Slide 7: Results - Differential Biomarker Discovery
+
+Volcano Plot: Proteome-Wide Associations
+
+```{r}
+#| label: fig-volcano
+#| echo: false
+#| fig-align: center
+#| out-width: "85%"
+
+knitr::include_graphics("../results/05_volcano.png")
+```
+
+Significance Cutoff: Horizontal line indicates FDR $q = 0.05$.
+
+------------------------------------------------------------------------
+
+## Slide 8: Results - Consensus Survival
+
+MarkersForest Plot: Top Survival-Associated Candidates
+
+```{r}
+#| label: fig-forest
+#| echo: false
+#| fig-align: center
+#| out-width: "85%"
+
+knitr::include_graphics("../results/05_forest.png")
+```
+
+------------------------------------------------------------------------
+
+## Slide 9: Discussion - Biological Insights
+
+------------------------------------------------------------------------
+
+## Slide 10: Discussion - Limitations & Conclusions
+
+### Methodological Strengths & Limitations
