@@ -90,7 +90,9 @@ Top candidate
 
 ## Slide 8: Results - Volcano plot
 
-Volcano Plot: Proteome-Wide Associations
+:::: {.columns}
+
+::: {.column width="65%"}
 
 ```{r}
 #| label: fig-volcano
@@ -100,13 +102,39 @@ Volcano Plot: Proteome-Wide Associations
 
 knitr::include_graphics("../results/05_volcano.png")
 ```
+:::
+::: {.column width="35%"}
 
+#### Key Findings
+By performing Welch t-test, we compared the expression z-scores between Alive and Dead patients and found statistically significant proteins (FDR < 0.05), which are either Upregulated (red) or Downregulated (red) in patients who died.
+:::
+::::
 ------------------------------------------------------------------------
 
 ## Slide 9: Results - Final something
+:::: {.columns}
+::: {.column width="65%"}
 
+```{r}
+#| label: fig-heatmap
+#| echo: false
+#| fig-align: center
+#| out-height: "650px"
+
+knitr::include_graphics("../results/05_heatmap.png")
+```
+
+:::
+::: {.column width="35%"}
+
+#### Key findings
+Significance (p<0.05, *) concentrates in KIRC, KIRP and (LGG), reflecting strong dependency on expression of the top proteins chosen by us.
+
+:::
+::::
 ------------------------------------------------------------------------
 
 ## Slide 10: Discussion - Biological insights, Limitations, and Conclusions
+We could look at all the statistically significant proteins, not only the top ones.
 
 ### Methodological Strengths & Limitations
