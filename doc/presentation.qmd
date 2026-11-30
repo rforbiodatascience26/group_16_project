@@ -1,11 +1,11 @@
 ---
 title: "Proteomic Determinants of Cancer Survival"
 subtitle: "A Pan-Cancer Analysis of TCGA RPPA Proteomics"
-author: "Group XX (Student IDs: s, s, s, s, s225003)"
+author: "Group 16 (Student IDs: s254669, s254874, s262127, s253454, s225003)"
 date: "2026-12-01"
 format:
   revealjs:
-    theme: default
+    theme: sky
     slide-number: true
     embed-resources: true
     transition: slide
@@ -18,27 +18,27 @@ editor:
 
 ## Introduction: Why study proteins?
 
--   **Proteins do the work in our cells.** They control most cancer pathways 
-    such as  growth, survival and invasion.
--   Protein levels and their activation states (e.g. phosphorylation), 
+-   **Proteins do the work in our cells.** They control most cancer
+    pathways such as growth, survival and invasion.
+-   Protein levels and their activation states (e.g. phosphorylation),
     which makes them closer to the tumour's actual behaviour than mRNA
--   **RPPA measures them at scale.** Reverse Phase Protein Array is an 
-    antibody-based method that measures around 250 proteins and                                      phosphoproteins 
-    in each tumour sample.
--   **TCGA links proteins to outcomes** the Pan-Cancer Atlas combines 
-    RPPA profiles with clinical follow-up for thousands of patients across 
-    many cancer types
+-   **RPPA measures them at scale.** Reverse Phase Protein Array is an
+    antibody-based method that measures around 250 proteins and
+    phosphoproteins in each tumour sample.
+-   **TCGA links proteins to outcomes** the Pan-Cancer Atlas combines
+    RPPA profiles with clinical follow-up for thousands of patients
+    across many cancer types
 -   **Why it matters:** survival-associated proteins are candidate
     prognostic biomarkers and potential drug targets
 
 ------------------------------------------------------------------------
 
-## Slide 2: Introduction - Research Question & Aims
+## Slide 2: Research Question & Aims
 
 ### Research question
 
-> *"How is protein expression linked to patient survival across
-major solid tumours?"*
+> *"How is protein expression linked to patient survival across major
+> solid tumours?"*
 
 ### Aims
 
@@ -52,8 +52,7 @@ major solid tumours?"*
     cancer-stratified z-scores, t-tests and logistic regression with
     multiple-testing correction
 
-## Why this dataset?
-
+### Why this dataset?
 
 ------------------------------------------------------------------------
 
