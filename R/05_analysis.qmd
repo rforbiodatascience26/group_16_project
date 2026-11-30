@@ -231,16 +231,18 @@ length(shared_proteins)
 #| label: volcano-plot-shared
 #| fig-width: 9
 #| fig-height: 6
+#| label: volcano-plot-shared-diffz
+#| fig-width: 9
+#| fig-height: 6
 
-#only proteins in shared_proteins get colored as significant
-volcano_shared_df <- model_results |>
-  drop_na(q_value, estimate) |>
+# Prepare data using protein_screen and diff_z, highlighting shared_proteins
+volcano_shared_df <- protein_screen |>
+  drop_na(fdr, diff_z) |>
   mutate(
-    log_or = log(estimate),
     is_shared = protein %in% shared_proteins,
     group = case_when(
-      is_shared & log_or > 0 ~ "Up in patients who died (Consensus)",
-      is_shared & log_or < 0 ~ "Up in patients who survived (Consensus)",
+      is_shared & diff_z > 0 ~ "Upregulated in patients who died",
+      is_shared & diff_z < 0 ~ "Downregulated in patients who died",
       TRUE ~ "Not in consensus"
     )
   )
@@ -248,19 +250,19 @@ volcano_shared_df <- model_results |>
 # Select top 10 most significant consensus proteins to label
 top_labels_shared <- volcano_shared_df |>
   filter(is_shared) |>
-  slice_min(q_value, n = 10)
+  slice_min(fdr, n = 10)
 
 # Plot
-p_volcano_shared <- ggplot(volcano_shared_df, aes(x = log_or, y = -log10(q_value))) +
+p_volcano_shared <- ggplot(volcano_shared_df, aes(x = diff_z, y = -log10(fdr))) +
   geom_point(aes(color = group), alpha = 0.8) +
   geom_vline(xintercept = 0, linetype = "dashed", color = "grey40") +
   geom_hline(yintercept = -log10(0.05), linetype = "dashed", color = "grey40") +
   scale_color_manual(
     name = NULL,
     values = c(
-      "Up in patients who died (Consensus)"     = "firebrick",
-      "Up in patients who survived (Consensus)" = "steelblue",
-      "Not in consensus"                        = "grey80"
+      "Upregulated in patients who died"   = "firebrick",
+      "Downregulated in patients who died" = "steelblue",
+      "Not in consensus"                   = "grey80"
     )
   ) +
   geom_text(
@@ -271,17 +273,17 @@ p_volcano_shared <- ggplot(volcano_shared_df, aes(x = log_or, y = -log10(q_value
     check_overlap = TRUE
   ) +
   annotate(
-    "text", x = max(volcano_shared_df$log_or), y = 0.3,
-    label = "Higher in patients who died \u2192", hjust = 1, size = 3,
+    "text", x = max(volcano_shared_df$diff_z), y = 0.3,
+    label = "Upregulated in patients who died \u2192", hjust = 1, size = 3,
     fontface = "italic", color = "firebrick"
   ) +
   annotate(
-    "text", x = min(volcano_shared_df$log_or), y = 0.3,
-    label = "\u2190 Higher in patients who survived", hjust = 0, size = 3,
+    "text", x = min(volcano_shared_df$diff_z), y = 0.3,
+    label = "\u2190 Downregulated in patients who died", hjust = 0, size = 3,
     fontface = "italic", color = "steelblue"
   ) +
   labs(
-    x = "Log(Odds Ratio) per Z-score increase",
+    x = "Difference in Mean Z-Score (Deceased - Living)",
     y = "-Log10 Adjusted P-value (FDR)",
     title = "Volcano Plot: Consensus Survival-Associated Proteins",
     subtitle = "Proteins significant (FDR < 0.05) in both Welch's t-test and Logistic Regression"
