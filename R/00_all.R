@@ -1,9 +1,12 @@
 #Script to run all files in one go
 
-# Create a results folder
-dir.create("../results", showWarnings = FALSE)
+# Create results folder in the project root
+dir.create("results", showWarnings = FALSE)
 
-# List the files in the correct order
+# Get the absolute path to the results folder
+results_folder <- normalizePath("results")
+
+# List files in the correct runningorder
 files <- c(
   "R/01_load.qmd",
   "R/02_clean.qmd",
@@ -17,12 +20,15 @@ for (file in files) {
   
   message("Running ", file)
   
-  status <- system2("quarto", c("render", file))
+  status <- system2("quarto", c(
+    "render", file,
+    "--output-dir", shQuote(results_folder),
+    "-M", "embed-resources:true"
+  ))
   
   if (status != 0) {
     stop(paste("Something went wrong in", file))
   }
-  
-  html_file <- sub("\\.qmd$", ".html", file)
-  file.rename(html_file, file.path("../results", html_file))
 }
+
+message("All files completed successfully")
